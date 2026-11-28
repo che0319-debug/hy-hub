@@ -6,7 +6,7 @@ import '../../public/hy-ui/hy-ui.css'
 import './bot-roster.css'
 import { armyCardIds, armyCountText, armyGroups, avatarUrl } from '../botRoster'
 import { STATUS_INFO } from '../life-island/data'
-import { freshness } from '../lib/memoryFreshness'
+import { freshness, confirmedByNote } from '../lib/memoryFreshness'
 import AtlasCard from './AtlasCard'
 
 const OPEN_KEY = 'hy_roster_open'
@@ -16,10 +16,11 @@ const dash = v => (v === null || v === undefined ? '—' : v)
 function readOpen() { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}') || {} } catch { return {} } }
 function writeOpen(v) { try { localStorage.setItem(OPEN_KEY, JSON.stringify(v)) } catch { /* 無痕模式等情況，忽略 */ } }
 
-function Fresh({ iso }) {
+function Fresh({ iso, confirmedBy }) {
   if (!iso) return <span className="bot-soon">—</span>
   const f = freshness(iso)
-  return <span className="hy-pill" data-s={FRESH_TONE[f.level]}>{f.label}</span>
+  const note = confirmedByNote(confirmedBy)
+  return <span className="hy-pill" data-s={FRESH_TONE[f.level]}>{f.label}{note ? `・${note}` : ''}</span>
 }
 
 function Card({ h, d, loaded, open, onToggle }) {
@@ -53,7 +54,7 @@ function Card({ h, d, loaded, open, onToggle }) {
             <dt>全部專案</dt><dd>{dash(o?.total)}</dd>
             <dt>待辦</dt><dd>{t ? <>逾期 {t.overdue > 0 ? <span className="hy-pill" data-s="bad">{t.overdue}</span> : 0}・今日 {t.today}</> : '—'}</dd>
             <dt>要詢問你的事</dt><dd><span className="hy-pill" data-s="wait">待建立</span></dd>
-            <dt>長期記憶</dt><dd><Fresh iso={d?.memory?.memory_last} /></dd>
+            <dt>長期記憶</dt><dd><Fresh iso={d?.memory?.memory_last} confirmedBy={d?.memory?.memory_last_confirmed_by} /></dd>
             <dt>短期記憶</dt><dd><Fresh iso={d?.memory?.short_term_last} /></dd>
           </dl>
           <div className="bot-links">
