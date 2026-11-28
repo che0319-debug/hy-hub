@@ -23,3 +23,11 @@ export function freshness(isoStr, now = Date.now()) {
   const level = days <= 1 ? 'fresh' : days <= 7 ? 'aging' : 'stale'
   return { level, label, days }
 }
+
+// 長期記憶確認來源：auto_24h 顯示「自動確認」，其他顯示原值；沒有欄位或空白則不加註。
+export function confirmedByNote(confirmedBy) {
+  if (confirmedBy == null) return ''
+  const value = String(confirmedBy).trim()
+  if (!value) return ''
+  return value === 'auto_24h' ? '自動確認' : value
+}
