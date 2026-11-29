@@ -12,15 +12,23 @@ import {
   applyFields,
   buildSrcdoc,
   collectFields,
+  chooseWeek,
   compactLatestLine,
   ensureWeeklyFields,
+  fillWeekSelect,
   isWeeklyTabActive,
   localApiBase,
+  normalizeISOWeek,
   officeStatusLine,
   pendingFillFields,
+  readRequestHeaders,
+  replaceWeekSearch,
   resolveOwner,
+  responseRequestHeaders,
   savedFieldsBootstrap,
   taipeiISOWeek,
+  weekFromSearch,
+  weekMenuItems,
 } from '../public/hy-ui/weekly-embed-bridge.js'
 
 function control(spec) {
@@ -247,7 +255,7 @@ test('page owner is a parameter and a mismatched form owner is refused', () => {
   }
 })
 
-test('weekly tab drops the week picker and fills the page width', () => {
+test('weekly tab fills the page width and the shared script owns the week menu', () => {
   const page = fs.readFileSync(new URL('../public/hy-ui/weekly-embed-page.js', import.meta.url), 'utf8')
   const html = fs.readFileSync(new URL('../public/personal-dashboard.html', import.meta.url), 'utf8')
   assert.equal(html.includes('id="weeklySelect"'), false)
@@ -258,7 +266,7 @@ test('weekly tab drops the week picker and fills the page width', () => {
   assert.equal(/min-height:\s*70vh/.test(html), false)
   assert.equal(/max-width:\s*900px/.test(html), false)
   assert.match(page, /current_week/)
-  assert.equal(page.includes('weeklySelect'), false)
+  assert.match(page, /getElementById\('weeklySelect'\)/)
   assert.equal(page.includes('正在看'), false)
   assert.match(page, /compactLatestLine/)
   assert.match(page, /本週週報還沒放上來/)
@@ -319,4 +327,141 @@ test('right-hand save on the weekly tab asks the iframe to submit', () => {
   const runtime = buildSrcdoc('<body></body>', { D1: '1' })
   assert.match(runtime, new RegExp(SAVE_REQUEST_TYPE))
   assert.match(runtime, /function sendFields/)
+})
+
+function familyHeaders(extra) {
+  const headers = { 'Cache-Control': 'no-store' }
+  if (extra) Object.keys(extra).forEach((key) => { headers[key] = extra[key] })
+  headers.Authorization = 'Bearer family-token'
+  return headers
+}
+
+test('weekly reads prefer getHeaders or postHeaders and never assume GET_HEADERS', () => {
+  let getCalls = 0
+  let postCalls = 0
+  const familyRead = readRequestHeaders({
+    getHeaders() { getCalls += 1; return familyHeaders() },
+    postHeaders() { postCalls += 1; return familyHeaders({ 'Content-Type': 'application/json' }) },
+    GET_HEADERS: { Authorization: 'Bearer stale' },
+  })
+  assert.equal(getCalls, 1)
+  assert.equal(postCalls, 0)
+  assert.equal(familyRead.Authorization, 'Bearer family-token')
+  assert.equal(familyRead['Cache-Control'], 'no-store')
+
+  const posted = responseRequestHeaders({
+    getHeaders(extra) { getCalls += 1; return familyHeaders(extra) },
+    postHeaders() { postCalls += 1; return familyHeaders({ 'Content-Type': 'application/json' }) },
+    GET_HEADERS: { Authorization: 'Bearer stale' },
+  })
+  assert.equal(postCalls, 1)
+  assert.equal(posted.Authorization, 'Bearer family-token')
+  assert.equal(posted['Content-Type'], 'application/json')
+  assert.equal(posted.Authorization.includes('stale'), false)
+
+  const onlyGet = responseRequestHeaders({
+    getHeaders(extra) { return familyHeaders(extra) },
+  })
+  assert.equal(onlyGet.Authorization, 'Bearer family-token')
+  assert.equal(onlyGet['Content-Type'], 'application/json')
+
+  const personal = { Authorization: 'Bearer personal-token', 'Cache-Control': 'no-store' }
+  assert.equal(readRequestHeaders({ GET_HEADERS: personal }).Authorization, 'Bearer personal-token')
+  const personalPost = responseRequestHeaders({ GET_HEADERS: personal })
+  assert.equal(personalPost.Authorization, 'Bearer personal-token')
+  assert.equal(personalPost['Content-Type'], 'application/json')
+  assert.equal(personalPost['Cache-Control'], 'no-store')
+  assert.equal(personal['Content-Type'], undefined)
+
+  assert.deepEqual(readRequestHeaders({}), {})
+  assert.deepEqual(readRequestHeaders({ GET_HEADERS: undefined }), {})
+  assert.deepEqual(readRequestHeaders({ GET_HEADERS: null }), {})
+  assert.deepEqual(responseRequestHeaders({}), { 'Content-Type': 'application/json' })
+  assert.deepEqual(responseRequestHeaders({ GET_HEADERS: undefined }), { 'Content-Type': 'application/json' })
+  assert.doesNotThrow(() => readRequestHeaders(undefined))
+  assert.doesNotThrow(() => responseRequestHeaders(null))
+
+  const page = fs.readFileSync(new URL('../public/hy-ui/weekly-embed-page.js', import.meta.url), 'utf8')
+  assert.match(page, /readRequestHeaders\(window\)/)
+  assert.match(page, /responseRequestHeaders\(window\)/)
+  assert.equal(page.includes('window.GET_HEADERS'), false)
+  assert.equal(page.includes('GET_HEADERS.Authorization'), false)
+})
+
+test('week query wins, otherwise the latest uploaded week, and the menu comes from the list', () => {
+  assert.equal(weekFromSearch('?tab=weekly&week=2026-W48'), '2026-W48')
+  assert.equal(weekFromSearch('?week=2026-w47'), '2026-W47')
+  assert.equal(weekFromSearch('?tab=weekly'), '')
+  assert.equal(weekFromSearch('?week=nope'), '')
+  assert.equal(weekFromSearch('?week=2026-W00'), '')
+  assert.equal(normalizeISOWeek('2026-W48'), '2026-W48')
+
+  const weeks = [
+    { week: '2026-W47', title: '上上週', has_response: true },
+    { week: '2026-W48', title: '上週', has_response: false },
+  ]
+  assert.equal(chooseWeek({ requestedWeek: '2026-W47', currentWeek: '2026-W49', weeks }), '2026-W47')
+  assert.equal(chooseWeek({ requestedWeek: '2026-W40', currentWeek: '2026-W49', weeks }), '2026-W40')
+  assert.equal(chooseWeek({ requestedWeek: 'bad', currentWeek: '2026-W49', weeks }), '2026-W48')
+  assert.equal(chooseWeek({ requestedWeek: '', currentWeek: '2026-W48', weeks }), '2026-W48')
+  assert.equal(chooseWeek({
+    currentWeek: '2026-W48',
+    weeks: [{ week: '2026-W49' }, { week: '2026-W48' }],
+  }), '2026-W48')
+  assert.equal(chooseWeek({ requestedWeek: '', currentWeek: '2026-W49', weeks }), '2026-W48')
+  assert.equal(chooseWeek({ currentWeek: '2026-W49', weeks: [] }), '2026-W49')
+  assert.equal(chooseWeek({ currentWeek: '2026-W49', weeks: null }), '2026-W49')
+  assert.equal(chooseWeek({
+    currentWeek: '2026-W49',
+    weeks: [{ week: '2026-W46' }, { week: '2026-W48' }, { week: '2026-W48' }, { week: '2026-W47' }],
+  }), '2026-W48')
+
+  const menu = weekMenuItems(weeks, '2026-W48')
+  assert.deepEqual(menu.map((item) => item.week), ['2026-W48', '2026-W47'])
+  assert.equal(menu[0].label, '2026-W48 上週')
+
+  const withRequested = weekMenuItems(weeks, '2026-W40')
+  assert.deepEqual(withRequested.map((item) => item.week), ['2026-W48', '2026-W47', '2026-W40'])
+
+  const select = { options: [], value: '' }
+  fillWeekSelect(select, weeks, '2026-W48')
+  assert.deepEqual(select.options.map((option) => option.value), ['2026-W48', '2026-W47'])
+  assert.equal(select.value, '2026-W48')
+
+  const children = []
+  const domSelect = {
+    value: '',
+    get firstChild() { return children[0] || null },
+    appendChild(node) { children.push(node); return node },
+    removeChild(node) {
+      const index = children.indexOf(node)
+      if (index >= 0) children.splice(index, 1)
+      return node
+    },
+    replaceChildren() { children.splice(0, children.length) },
+    ownerDocument: { createElement() { return { value: '', textContent: '' } } },
+  }
+  fillWeekSelect(domSelect, weeks, '2026-W47')
+  fillWeekSelect(domSelect, weeks, '2026-W47')
+  assert.deepEqual(children.map((option) => option.value), ['2026-W48', '2026-W47'])
+  assert.equal(domSelect.value, '2026-W47')
+
+  assert.equal(replaceWeekSearch('?tab=weekly', '2026-W48'), 'tab=weekly&week=2026-W48')
+  assert.equal(replaceWeekSearch('?tab=weekly&week=2026-W47&api=http://127.0.0.1:8765', '2026-W48'), 'tab=weekly&week=2026-W48&api=http%3A%2F%2F127.0.0.1%3A8765')
+
+  const page = fs.readFileSync(new URL('../public/hy-ui/weekly-embed-page.js', import.meta.url), 'utf8')
+  assert.match(page, /weekFromSearch\(window\.location\.search\)/)
+  assert.match(page, /chooseWeek\(/)
+  assert.match(page, /fillWeekSelect\(/)
+  assert.match(page, /replaceWeekSearch\(/)
+  assert.match(page, /history\.replaceState\(/)
+  assert.equal(page.includes('history.pushState'), false)
+  assert.match(page, /bindHeaderButtons/)
+  assert.match(page, /requestIframeSave/)
+  assert.match(page, /SAVE_REQUEST_TYPE/)
+  for (const file of ['personal-dashboard.html', '950157-dashboard.html', 'family-dashboard.html', 'sam-dashboard.html']) {
+    const html = fs.readFileSync(new URL('../public/' + file, import.meta.url), 'utf8')
+    assert.equal(html.includes('id="weeklySelect"'), false, file)
+    assert.match(html, /\.weekly-select/, file)
+  }
 })

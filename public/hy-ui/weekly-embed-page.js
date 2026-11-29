@@ -5,20 +5,28 @@ import {
   acceptReadyMessage,
   acceptResponseMessage,
   buildSrcdoc,
+  chooseWeek,
   compactLatestLine,
   ensureWeeklyFields,
+  fillWeekSelect,
   isWeeklyTabActive,
   localApiBase,
+  normalizeISOWeek,
   officeStatusLine,
   pendingFillFields,
+  readRequestHeaders,
+  replaceWeekSearch,
   resolveOwner,
+  responseRequestHeaders,
   taipeiISOWeek,
+  weekFromSearch,
 } from './weekly-embed-bridge.js';
 
 const state = {
   owner: 'hy',
   currentWeek: '',
   selectedWeek: '',
+  requestedWeek: '',
   request: 0,
   loaded: false,
   pendingFields: null,
@@ -41,6 +49,7 @@ const REASONS = {
 function boot() {
   state.owner = resolveOwner(window.WEEKLY_EMBED_OWNER);
   state.currentWeek = taipeiISOWeek(new Date());
+  state.requestedWeek = weekFromSearch(window.location.search);
   const params = new URLSearchParams(window.location.search);
   const weeklyTab = document.querySelector('[data-tab="weekly"]');
   const frame = document.getElementById('weeklyFrame');
@@ -100,16 +109,68 @@ function fillIframe(frame, fields) {
   frame.contentWindow.postMessage({ type: FILL_TYPE, fields }, '*');
 }
 
+function syncWeekParam(week) {
+  if (!normalizeISOWeek(week) || typeof history === 'undefined' || typeof history.replaceState !== 'function') return;
+  try {
+    const next = replaceWeekSearch(window.location.search, week);
+    const current = String(window.location.search || '').replace(/^\?/, '');
+    if (next === current) return;
+    const hash = window.location.hash || '';
+    history.replaceState(history.state, '', window.location.pathname + (next ? '?' + next : '') + hash);
+  } catch (error) {
+    return;
+  }
+}
+
+function ensureWeekMenu() {
+  const existing = document.getElementById('weeklySelect');
+  if (existing) return existing;
+  const content = document.getElementById('weeklyContent');
+  if (!content) return null;
+  const toolbar = document.createElement('div');
+  toolbar.className = 'weekly-toolbar';
+  toolbar.id = 'weeklyToolbar';
+  const label = document.createElement('label');
+  label.htmlFor = 'weeklySelect';
+  label.textContent = '週次';
+  const select = document.createElement('select');
+  select.id = 'weeklySelect';
+  select.className = 'weekly-select';
+  select.addEventListener('change', () => {
+    const picked = normalizeISOWeek(select.value);
+    if (!picked || picked === state.selectedWeek) return;
+    state.requestedWeek = picked;
+    loadWeek(picked);
+  });
+  toolbar.appendChild(label);
+  toolbar.appendChild(select);
+  content.insertBefore(toolbar, content.firstChild);
+  return select;
+}
+
+function renderWeekMenu(weeks, selected) {
+  const select = ensureWeekMenu();
+  if (!select) return;
+  fillWeekSelect(select, weeks, selected);
+}
+
 async function loadList() {
   try {
     const response = await fetch(apiBase() + '/api/weekly-embed/list?owner=' + encodeURIComponent(state.owner), {
       cache: 'no-store',
-      headers: window.GET_HEADERS,
+      headers: readRequestHeaders(window),
     });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const data = await response.json();
-    const week = data.current_week || state.currentWeek;
-    state.currentWeek = week;
+    const serverCurrent = normalizeISOWeek(data && data.current_week) || state.currentWeek;
+    state.currentWeek = serverCurrent;
+    const weeks = data && Array.isArray(data.weeks) ? data.weeks : [];
+    const week = chooseWeek({
+      requestedWeek: state.requestedWeek,
+      currentWeek: serverCurrent,
+      weeks,
+    });
+    renderWeekMenu(weeks, week);
     loadWeek(week);
   } catch (error) {
     showStatus('週報沒有載入。請重新登入後再試。');
@@ -118,7 +179,11 @@ async function loadList() {
 }
 
 async function loadWeek(week) {
-  state.selectedWeek = week;
+  const picked = normalizeISOWeek(week);
+  if (!picked) return;
+  state.selectedWeek = picked;
+  state.requestedWeek = picked;
+  syncWeekParam(picked);
   const token = ++state.request;
   const frame = document.getElementById('weeklyFrame');
   resetFrame(frame);
@@ -128,9 +193,9 @@ async function loadWeek(week) {
   showStatus('載入中…');
   let response;
   try {
-    response = await fetch(apiBase() + '/api/weekly-embed?owner=' + encodeURIComponent(state.owner) + '&week=' + encodeURIComponent(week), {
+    response = await fetch(apiBase() + '/api/weekly-embed?owner=' + encodeURIComponent(state.owner) + '&week=' + encodeURIComponent(picked), {
       cache: 'no-store',
-      headers: window.GET_HEADERS,
+      headers: readRequestHeaders(window),
     });
   } catch (error) {
     if (token !== state.request) return;
@@ -141,7 +206,7 @@ async function loadWeek(week) {
   if (token !== state.request) return;
   const data = await response.json().catch(() => ({}));
   if (response.status === 404 && data.reason === 'not_uploaded') {
-    showNotUploaded(week);
+    showNotUploaded(picked);
     return;
   }
   if (!response.ok || data.ok === false) {
@@ -248,10 +313,7 @@ async function sendResponse(accepted) {
   try {
     const response = await fetch(apiBase() + '/api/weekly-embed/responses', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: window.GET_HEADERS.Authorization,
-      },
+      headers: responseRequestHeaders(window),
       body: JSON.stringify({ week: accepted.week, owner: state.owner, fields }),
     });
     const data = await response.json().catch(() => ({}));
