@@ -4,6 +4,8 @@
 export const RESPONSE_TYPE = 'hy-weekly-response';
 export const FILL_TYPE = 'hy-weekly-fill';
 export const HEIGHT_TYPE = 'hy-weekly-height';
+export const READY_TYPE = 'hy-weekly-ready';
+export const SAVE_REQUEST_TYPE = 'hy-weekly-save-request';
 
 // W47 form#weekly-response, in document order. viewport is a meta tag, not a field.
 export const WEEKLY_FIELDS = [
@@ -196,6 +198,32 @@ export function acceptResponseMessage(event, iframeWindow, expected) {
   return { week: data.week, owner: data.owner, fields: data.fields };
 }
 
+export function isWeeklyTabActive(doc) {
+  if (!doc || typeof doc.getElementById !== 'function') return false;
+  const tab = doc.getElementById('tab-weekly');
+  return Boolean(tab && tab.classList && tab.classList.contains('active'));
+}
+
+export function pendingFillFields(latest) {
+  const fields = latest && latest.fields;
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return null;
+  return fields;
+}
+
+export function savedFieldsBootstrap(fields) {
+  const pending = pendingFillFields({ fields });
+  if (!pending) return '';
+  const payload = JSON.stringify(pending).replace(/</g, '\\u003c');
+  return '<script>window.__weeklySavedFields=' + payload + '</' + 'script>';
+}
+
+export function acceptReadyMessage(event, iframeWindow) {
+  if (!iframeWindow || !event || event.source !== iframeWindow) return null;
+  const data = event.data;
+  if (!data || typeof data !== 'object' || data.type !== READY_TYPE) return null;
+  return { ready: true };
+}
+
 export function acceptHeightMessage(event, iframeWindow) {
   if (!iframeWindow || !event || event.source !== iframeWindow) return null;
   const data = event.data;
@@ -222,9 +250,7 @@ export function bridgeRuntimeSource() {
         parent.postMessage({type:'hy-weekly-height', height: measureHeight()}, '*');
       }, 60);
     }
-    function onSubmit(event){
-      if (event && event.preventDefault) event.preventDefault();
-      if (event && event.stopImmediatePropagation) event.stopImmediatePropagation();
+    function sendFields(){
       var now = Date.now();
       if (now - lastSent < 50) return;
       lastSent = now;
@@ -236,6 +262,11 @@ export function bridgeRuntimeSource() {
         owner: form.getAttribute('data-owner') || '',
         fields: collectFields(form)
       }, '*');
+    }
+    function onSubmit(event){
+      if (event && event.preventDefault) event.preventDefault();
+      if (event && event.stopImmediatePropagation) event.stopImmediatePropagation();
+      sendFields();
     }
     function watchImages(){
       var images = document.images || [];
@@ -250,14 +281,20 @@ export function bridgeRuntimeSource() {
       if (form) {
         form.addEventListener('submit', onSubmit, true);
         window.__weeklyResponseHandler = onSubmit;
+        if (window.__weeklySavedFields) applyFields(form, window.__weeklySavedFields);
       }
       window.addEventListener('message', function(event){
         if (event.source !== window.parent) return;
         var data = event.data;
-        if (!data || data.type !== 'hy-weekly-fill' || !form) return;
-        applyFields(form, data.fields || {});
-        postHeight();
+        if (!data) return;
+        if (data.type === 'hy-weekly-fill' && form) {
+          applyFields(form, data.fields || {});
+          postHeight();
+          return;
+        }
+        if (data.type === 'hy-weekly-save-request') sendFields();
       });
+      parent.postMessage({type:'hy-weekly-ready'}, '*');
       postHeight();
       window.addEventListener('load', postHeight);
       window.addEventListener('resize', postHeight);
@@ -272,13 +309,13 @@ export function bridgeRuntimeSource() {
   })();`;
 }
 
-export function buildSrcdoc(html) {
+export function buildSrcdoc(html, fields) {
   const runtime = bridgeRuntimeSource().replace(/<\/script/gi, '<\\/script');
   let doc = String(html || '');
   const base = '<base href="about:srcdoc">';
   if (/<head[^>]*>/i.test(doc)) doc = doc.replace(/<head[^>]*>/i, (match) => match + base);
   else doc = base + doc;
-  const script = '<script>' + runtime + '</' + 'script>';
+  const script = savedFieldsBootstrap(fields) + '<script>' + runtime + '</' + 'script>';
   if (/<\/body>/i.test(doc)) return doc.replace(/<\/body>/i, script + '</body>');
   return doc + script;
 }

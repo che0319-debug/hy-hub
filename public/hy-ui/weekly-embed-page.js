@@ -1,11 +1,16 @@
 import {
+  FILL_TYPE,
+  SAVE_REQUEST_TYPE,
   acceptHeightMessage,
+  acceptReadyMessage,
   acceptResponseMessage,
   buildSrcdoc,
   compactLatestLine,
   ensureWeeklyFields,
+  isWeeklyTabActive,
   localApiBase,
   officeStatusLine,
+  pendingFillFields,
   resolveOwner,
   taipeiISOWeek,
 } from './weekly-embed-bridge.js';
@@ -16,6 +21,7 @@ const state = {
   selectedWeek: '',
   request: 0,
   loaded: false,
+  pendingFields: null,
 };
 
 function apiBase() {
@@ -57,6 +63,41 @@ function boot() {
     loadList();
   });
   window.addEventListener('message', onFrameMessage);
+  bindHeaderButtons();
+}
+
+function bindHeaderButtons() {
+  const saveBtn = document.getElementById('saveBtn');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', (event) => {
+      if (!isWeeklyTabActive(document)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      requestIframeSave();
+    }, true);
+  }
+  const refreshBtn = document.getElementById('refreshBtn');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', () => {
+      if (!isWeeklyTabActive(document)) return;
+      if (state.selectedWeek) loadWeek(state.selectedWeek);
+      else loadList();
+    });
+  }
+}
+
+function requestIframeSave() {
+  const frame = document.getElementById('weeklyFrame');
+  if (!frame || frame.hidden || !frame.contentWindow || !state.selectedWeek) {
+    window.showToast('週報還沒載入，沒有送出', 'error');
+    return;
+  }
+  frame.contentWindow.postMessage({ type: SAVE_REQUEST_TYPE }, '*');
+}
+
+function fillIframe(frame, fields) {
+  if (!frame || !frame.contentWindow || !fields) return;
+  frame.contentWindow.postMessage({ type: FILL_TYPE, fields }, '*');
 }
 
 async function loadList() {
@@ -142,12 +183,13 @@ function showReport(data) {
   renderLatest(data.latest);
   renderOffice(data.office);
   const frame = document.getElementById('weeklyFrame');
+  state.pendingFields = pendingFillFields(data.latest);
   frame.onload = () => {
-    if (state.selectedWeek !== data.week || !data.latest || !data.latest.fields) return;
-    frame.contentWindow.postMessage({ type: 'hy-weekly-fill', fields: data.latest.fields }, '*');
+    if (state.selectedWeek !== data.week) return;
+    fillIframe(frame, state.pendingFields);
   };
   frame.hidden = false;
-  frame.srcdoc = buildSrcdoc(data.html || '');
+  frame.srcdoc = buildSrcdoc(data.html || '', state.pendingFields);
 }
 
 function renderLatest(latest) {
@@ -185,6 +227,10 @@ function onFrameMessage(event) {
     frame.setAttribute('scrolling', 'no');
     return;
   }
+  if (acceptReadyMessage(event, frame.contentWindow)) {
+    fillIframe(frame, state.pendingFields);
+    return;
+  }
   const accepted = acceptResponseMessage(event, frame.contentWindow, {
     week: state.selectedWeek,
     owner: state.owner,
@@ -213,7 +259,8 @@ async function sendResponse(accepted) {
       window.showToast(REASONS[data.reason] || '沒有送出', 'error');
       return;
     }
-    window.showToast('已送出', 'success');
+    window.showToast('已儲存', 'success');
+    state.pendingFields = pendingFillFields(data.latest);
     renderLatest(data.latest);
     renderOffice(data.office);
   } catch (error) {

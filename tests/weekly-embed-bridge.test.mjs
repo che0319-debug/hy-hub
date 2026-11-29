@@ -3,17 +3,23 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {
   RADIO_FIELDS,
+  READY_TYPE,
+  SAVE_REQUEST_TYPE,
   WEEKLY_FIELDS,
   acceptHeightMessage,
+  acceptReadyMessage,
   acceptResponseMessage,
   applyFields,
   buildSrcdoc,
   collectFields,
   compactLatestLine,
   ensureWeeklyFields,
+  isWeeklyTabActive,
   localApiBase,
   officeStatusLine,
+  pendingFillFields,
   resolveOwner,
+  savedFieldsBootstrap,
   taipeiISOWeek,
 } from '../public/hy-ui/weekly-embed-bridge.js'
 
@@ -256,4 +262,61 @@ test('weekly tab drops the week picker and fills the page width', () => {
   assert.equal(page.includes('正在看'), false)
   assert.match(page, /compactLatestLine/)
   assert.match(page, /本週週報還沒放上來/)
+})
+
+test('儲存後重新載入仍看得到', () => {
+  const saved = { D1: '2', D1_note: '改明天出席', Q1: '' }
+  assert.equal(pendingFillFields(null), null)
+  assert.equal(pendingFillFields({}), null)
+  assert.deepEqual(pendingFillFields({ fields: saved }), saved)
+
+  const html = '<!doctype html><html><body><form id="weekly-response" data-week="2026-W48" data-owner="hy">'
+    + '<input type="radio" name="D1" value="1">'
+    + '<input type="radio" name="D1" value="2">'
+    + '<textarea name="D1_note"></textarea>'
+    + '</form></body></html>'
+  const srcdoc = buildSrcdoc(html, saved)
+  assert.match(srcdoc, /window\.__weeklySavedFields=/)
+  assert.match(srcdoc, /"D1":"2"/)
+  assert.match(srcdoc, /"D1_note":"改明天出席"/)
+  assert.match(srcdoc, /applyFields\(form, window\.__weeklySavedFields\)/)
+  assert.match(srcdoc, /hy-weekly-ready/)
+  assert.match(srcdoc, /hy-weekly-save-request/)
+
+  const boot = savedFieldsBootstrap(saved)
+  const json = boot.slice(boot.indexOf('=') + 1, boot.lastIndexOf('<'))
+  const restored = JSON.parse(json)
+  const picked = form([
+    { name: 'D1', type: 'radio', value: '1' },
+    { name: 'D1', type: 'radio', value: '2' },
+    { name: 'D1_note', type: 'textarea', tag: 'TEXTAREA', value: '' },
+  ])
+  applyFields(picked, restored)
+  const fields = collectFields(picked)
+  assert.equal(fields.D1, '2')
+  assert.equal(fields.D1_note, '改明天出席')
+})
+
+test('right-hand save on the weekly tab asks the iframe to submit', () => {
+  const frame = {}
+  assert.deepEqual(acceptReadyMessage({ source: frame, data: { type: READY_TYPE } }, frame), { ready: true })
+  assert.equal(acceptReadyMessage({ source: frame, data: { type: READY_TYPE } }, {}), null)
+  assert.equal(isWeeklyTabActive({ getElementById: () => ({ classList: { contains: (name) => name === 'active' } }) }), true)
+  assert.equal(isWeeklyTabActive({ getElementById: () => ({ classList: { contains: () => false } }) }), false)
+  assert.equal(isWeeklyTabActive({ getElementById: () => null }), false)
+
+  const page = fs.readFileSync(new URL('../public/hy-ui/weekly-embed-page.js', import.meta.url), 'utf8')
+  assert.match(page, /bindHeaderButtons/)
+  assert.match(page, /stopImmediatePropagation/)
+  assert.match(page, /requestIframeSave/)
+  assert.match(page, /SAVE_REQUEST_TYPE/)
+  assert.match(page, /isWeeklyTabActive/)
+  assert.match(page, /pendingFillFields/)
+  assert.match(page, /已儲存/)
+  assert.equal(page.includes("buildSrcdoc(data.html || '')"), false)
+  assert.match(page, /buildSrcdoc\(data\.html \|\| '', state\.pendingFields\)/)
+
+  const runtime = buildSrcdoc('<body></body>', { D1: '1' })
+  assert.match(runtime, new RegExp(SAVE_REQUEST_TYPE))
+  assert.match(runtime, /function sendFields/)
 })
