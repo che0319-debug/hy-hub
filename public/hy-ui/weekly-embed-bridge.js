@@ -74,6 +74,128 @@ export function taipeiISOWeek(date = new Date()) {
   return isoYear + '-W' + String(week).padStart(2, '0');
 }
 
+export function normalizeISOWeek(value) {
+  const match = String(value == null ? '' : value).trim().match(/^(\d{4})-W(\d{2})$/i);
+  if (!match) return '';
+  const week = Number(match[2]);
+  if (week < 1 || week > 53) return '';
+  return match[1] + '-W' + match[2];
+}
+
+export function weekFromSearch(search) {
+  try {
+    const params = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+    return normalizeISOWeek(params.get('week'));
+  } catch (error) {
+    return '';
+  }
+}
+
+export function replaceWeekSearch(search, week) {
+  const picked = normalizeISOWeek(week);
+  const params = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  if (!picked) return params.toString();
+  params.set('week', picked);
+  return params.toString();
+}
+
+function headerBag(value) {
+  return value && typeof value === 'object' ? value : null;
+}
+
+// Family pages expose getHeaders/postHeaders. The other dashboards still use GET_HEADERS.
+// Never read GET_HEADERS.Authorization; that throws when the family page has no GET_HEADERS.
+export function readRequestHeaders(env) {
+  const root = env || {};
+  if (typeof root.getHeaders === 'function') {
+    const headers = headerBag(root.getHeaders());
+    if (headers) return headers;
+  }
+  const legacy = headerBag(root.GET_HEADERS);
+  return legacy ? Object.assign({}, legacy) : {};
+}
+
+export function responseRequestHeaders(env) {
+  const root = env || {};
+  if (typeof root.postHeaders === 'function') {
+    const headers = headerBag(root.postHeaders());
+    if (headers) return headers;
+  }
+  if (typeof root.getHeaders === 'function') {
+    const headers = headerBag(root.getHeaders({ 'Content-Type': 'application/json' }));
+    if (headers) return headers;
+  }
+  const legacy = headerBag(root.GET_HEADERS);
+  return Object.assign({}, legacy || {}, { 'Content-Type': 'application/json' });
+}
+
+function listWeekIds(weeks) {
+  const ids = [];
+  const seen = new Set();
+  const list = Array.isArray(weeks) ? weeks : [];
+  for (const item of list) {
+    const raw = item && typeof item === 'object' ? item.week : item;
+    const week = normalizeISOWeek(raw);
+    if (!week || seen.has(week)) continue;
+    seen.add(week);
+    ids.push(week);
+  }
+  ids.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  return ids;
+}
+
+export function chooseWeek(input) {
+  const options = input || {};
+  const requested = normalizeISOWeek(options.requestedWeek);
+  if (requested) return requested;
+  const current = normalizeISOWeek(options.currentWeek);
+  const ids = listWeekIds(options.weeks);
+  if (current && ids.includes(current)) return current;
+  if (ids.length) return ids[0];
+  return current;
+}
+
+export function weekMenuItems(weeks, selected) {
+  const ids = listWeekIds(weeks);
+  const titles = new Map();
+  const list = Array.isArray(weeks) ? weeks : [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const week = normalizeISOWeek(item.week);
+    if (!week || titles.has(week)) continue;
+    titles.set(week, item.title == null ? '' : String(item.title).trim());
+  }
+  const picked = normalizeISOWeek(selected);
+  if (picked && !ids.includes(picked)) ids.push(picked);
+  ids.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  return ids.map((week) => {
+    const title = titles.get(week) || '';
+    return { week, label: title && title !== week ? week + ' ' + title : week };
+  });
+}
+
+export function fillWeekSelect(select, weeks, selected) {
+  const items = weekMenuItems(weeks, selected);
+  const picked = normalizeISOWeek(selected);
+  if (!select) return items;
+  const doc = select.ownerDocument;
+  if (doc && typeof doc.createElement === 'function' && typeof select.appendChild === 'function') {
+    if (typeof select.replaceChildren === 'function') select.replaceChildren();
+    else while (select.firstChild) select.removeChild(select.firstChild);
+    for (const item of items) {
+      const option = doc.createElement('option');
+      option.value = item.week;
+      option.textContent = item.label;
+      select.appendChild(option);
+    }
+    if (picked) select.value = picked;
+    return items;
+  }
+  select.options = items.map((item) => ({ value: item.week, textContent: item.label }));
+  select.value = picked;
+  return items;
+}
+
 export function collectFields(form) {
   const groups = new Map();
   const elements = Array.from(form.querySelectorAll('input[name], textarea[name], select[name]'));

@@ -760,6 +760,10 @@ input[type="date"] { color-scheme: light; }
 #tab-weekly .weekly-embed-frame iframe { display:block; width:100%; height:0; min-height:0; border:0; background:var(--card-bg); overflow:hidden; }
 #tab-weekly .weekly-latest { margin:0 0 6px; padding:0 2px; font-size:12px; color:var(--text-muted); line-height:1.4; }
 #tab-weekly .weekly-loading { text-align:left; padding:12px 4px; }
+#tab-weekly .weekly-toolbar { display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+#tab-weekly .weekly-toolbar label { font-size:13px; font-weight:600; color:var(--text-muted); }
+#tab-weekly .weekly-select { background:#fff; border:1.5px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; padding:6px 10px; font-family:'Noto Sans TC',sans-serif; cursor:pointer; max-width:100%; }
+#tab-weekly .weekly-select:focus { outline:none; border-color:var(--blue); }
 @media (max-width:767px) {
   .board-wrap { scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch; padding:12px; }
   .column { scroll-snap-align:start; min-width:85vw; width:85vw; }
