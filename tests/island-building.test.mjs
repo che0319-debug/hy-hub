@@ -213,6 +213,17 @@ test('即時卡片：有 depends_on 才標可開工或等待', () => {
   assert.equal(milestoneGate({ id: 'M2', dependsOn: ['M1'], ready: undefined }, [{ id: 'M1', status: 'done' }]).text, '可開工')
 })
 
+test('step=done 沒有 status 也算完成樓層', () => {
+  const view = composeBuilding(project({
+    milestones: [
+      { id: 'M1', title: '完成的', step: 'done', status: '' },
+      { id: 'M2', title: '還在做', step: 'running', status: '' },
+    ],
+  }), { today: TODAY })
+  assert.equal(view.label.text, '1／2')
+  assert.equal(view.card.badges.find(item => item.key === 'ms').text, '里程碑 1／2')
+})
+
 test('已取消的步驟不進未完成清單，里程碑分數仍照狀態計', () => {
   const card = composeBuilding(project({
     milestones: [

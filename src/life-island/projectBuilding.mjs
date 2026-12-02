@@ -5,6 +5,9 @@
 
 import { STAGE_LABEL, STAGE_TONE as STAGE_TONES, normalizeStage } from '../lib/projectStages.mjs'
 import { leadTone, projectFlow } from '../lib/officeFlow.mjs'
+import { isMilestoneDone } from '../lib/reportSummary.mjs'
+
+export { isMilestoneDone }
 
 export const FLOOR_CAP = 5
 
@@ -19,18 +22,10 @@ export const STAGE_LABELS = { ...STAGE_LABEL }
 
 const STAGE_TONE = { ...STAGE_TONES }
 
-const DONE = new Set(['done', 'completed', 'complete', 'closed', 'passed', '完成', '已完成'])
-
 const text = value => (typeof value === 'string' ? value.trim() : '')
 const clip = (value, n) => {
   const t = String(value || '').replace(/\s+/g, ' ').trim()
   return t.length > n ? t.slice(0, n - 1) + '…' : t
-}
-
-export function isMilestoneDone(milestone) {
-  const status = text(milestone?.status)
-  if (!status) return false
-  return DONE.has(status) || DONE.has(status.toLowerCase())
 }
 
 export function normDue(due) {
@@ -55,6 +50,7 @@ export function normalizeMilestones(project) {
     id: milestoneId(item, index),
     title: text(item.title) || text(item.name),
     status: text(item.status),
+    step: text(item.step),
     due: normDue(item.due),
     dependsOn: Object.prototype.hasOwnProperty.call(item, 'depends_on') ? item.depends_on : undefined,
     ready: Object.prototype.hasOwnProperty.call(item, 'ready') ? item.ready : undefined,
