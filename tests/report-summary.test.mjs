@@ -185,3 +185,15 @@ test('OPEN counts as not started and done statuses ignore case', () => {
   assert.deepEqual(chrome.badges.map(badge => badge.text), ['里程碑 0／2'])
   assert.equal(chrome.badges.some(badge => /執行中|尚未開工/.test(badge.text)), false)
 })
+
+test('step=done counts as complete without status; open steps stay incomplete', () => {
+  assert.equal(isMilestoneDone({ step: 'done' }), true)
+  assert.equal(isMilestoneDone({ step: 'done', status: null }), true)
+  assert.equal(isMilestoneDone({ step: 'DONE', status: '' }), true)
+  assert.equal(isMilestoneDone({ status: 'done' }), true)
+  assert.equal(isMilestoneDone({ status: 'completed' }), true)
+  assert.equal(isMilestoneDone({ step: 'running', status: '需要你' }), false)
+  assert.equal(isMilestoneDone({ step: 'waiting', status: '閘門後' }), false)
+  assert.equal(isMilestoneDone({ step: 'waiting', status: '需要你' }), false)
+  assert.equal(isMilestoneDone({ step: 'review', status: 'done' }), false)
+})

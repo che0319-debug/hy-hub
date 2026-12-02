@@ -3,6 +3,7 @@
 export const SUMMARY_ITEM_LIMIT = 8
 export const DONE_MILESTONE = new Set(['done', 'completed', 'complete', 'closed', 'passed', '完成', '已完成'])
 const RUNNING = new Set(['running', 'in_progress', 'in-progress', 'active', 'doing', 'started', '執行中', '進行中'])
+const OPEN_STEP = new Set(['waiting', 'running', 'review', 'hy_decision', 'cancelled', 'canceled'])
 const CLOSED_FOLLOW_UP = new Set(['done', 'resolved', 'cancelled', '已完成', '已取消'])
 const TEXT = value => typeof value === 'string' ? value.trim() : ''
 const statusKey = value => TEXT(value).toLowerCase()
@@ -16,6 +17,9 @@ const decode = value => TEXT(value)
 export const plain = value => decode(String(value || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
 
 export function isMilestoneDone(milestone) {
+  const step = statusKey(milestone?.step)
+  if (step === 'done') return true
+  if (OPEN_STEP.has(step)) return false
   return DONE_MILESTONE.has(statusKey(milestone?.status))
 }
 

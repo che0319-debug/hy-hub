@@ -40,6 +40,43 @@ test('milestones use name, derive the first incomplete item, and count done over
   assert.deepEqual(milestoneProgress([]), { done: 0, total: 0 })
 })
 
+// 與 BotOffice 清單相同：排除 M0／kind=plan，閘門列入，再用 milestoneProgress。
+function listMilestoneProgress(milestones) {
+  const rows = officeMilestones({ milestones }).filter(row => row.kind !== 'plan' && !/^m0$/i.test(row.id))
+  return milestoneProgress(rows)
+}
+
+test('list counts step=done without status and keeps p-002 at 4/8', () => {
+  const p002 = [
+    { id: 'M0', name: '規劃書', kind: 'plan', step: 'done', status: null },
+    { id: 'M1', name: '平台選型複核', kind: 'milestone', step: 'done', status: 'done' },
+    { id: 'M2', name: '會計題單，不寄出', kind: 'milestone', step: 'done', status: 'done' },
+    { id: 'M3', name: '商品政策與資訊架構', kind: 'milestone', step: 'done', status: 'done' },
+    { id: 'G1', name: '閘門：公司設立完成', kind: 'gate', step: 'done', status: 'done' },
+    { id: 'M4', name: '建置執行包', kind: 'milestone', step: 'running', status: 'running' },
+    { id: 'G2', name: '閘門：你核准上線', kind: 'gate', step: 'waiting', status: '需要你' },
+    { id: 'M5', name: '上線驗收', kind: 'milestone', step: 'waiting', status: '閘門後' },
+    { id: 'M6', name: '停損檢討', kind: 'milestone', step: 'waiting', status: '閘門後' },
+  ]
+  const p023 = [
+    { id: 'M0', name: '規劃書', kind: 'plan', step: 'done', status: null },
+    { id: 'M1', name: '問題拆解與判準定稿', kind: 'milestone', step: 'done', status: null },
+    { id: 'M2', name: '來源掃描', kind: 'milestone', step: 'done', status: null },
+    { id: 'M3', name: '證據與缺口判定', kind: 'milestone', step: 'running', status: null },
+    { id: 'M4', name: '比較結論與回顧', kind: 'milestone', step: 'waiting', status: null },
+  ]
+  const p024 = [
+    { id: 'M0', name: '規劃書', kind: 'plan', step: 'done', status: null },
+    { id: 'M1', name: '第 1 循環執行（接 Lab 第 2 期三缺口）', kind: 'milestone', step: 'done', status: null },
+    { id: 'M2', name: '第 1 循環審查與回顧', kind: 'milestone', step: 'running', status: null },
+    { id: 'M3', name: '第 2 循環提案（不自動開期）', kind: 'milestone', step: 'waiting', status: null },
+  ]
+  assert.deepEqual(listMilestoneProgress(p002), { done: 4, total: 8 })
+  assert.deepEqual(listMilestoneProgress(p023), { done: 2, total: 4 })
+  assert.deepEqual(listMilestoneProgress(p024), { done: 1, total: 3 })
+  assert.equal(currentMilestoneId(officeMilestones({ milestones: p023 }).filter(row => row.kind !== 'plan' && !/^m0$/i.test(row.id))), 'M3')
+})
+
 test('review rounds follow output to review_card order and never guess a verdict from text', () => {
   const rounds = reviewRounds([
     { id: 'o2', type: 'output', reviewCard: 'r2', createdAt: '2026-10-02', title: '第二版' },

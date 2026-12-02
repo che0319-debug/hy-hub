@@ -52,6 +52,23 @@ test('跑馬燈：沒標執行中時用第一個未完成里程碑，並跳過�
   assert.equal(items[0].href, '/bot-office?project=p%2F2')
 })
 
+test('跑馬燈：step=done 沒有 status 也算完成，並跳過規劃書', () => {
+  const items = buildMarqueeItems([{
+    id: 'p-023',
+    title: '電子皮膚研究',
+    stage: 'running',
+    source: { milestones: [
+      { id: 'M0', kind: 'plan', step: 'done', status: null },
+      { id: 'M1', kind: 'milestone', step: 'done', status: null },
+      { id: 'M2', kind: 'milestone', step: 'done', status: null },
+      { id: 'M3', kind: 'milestone', step: 'running', status: null },
+      { id: 'M4', kind: 'milestone', step: 'waiting', status: null },
+    ] },
+  }])
+  assert.equal(items[0].progress, '2/4')
+  assert.equal(items[0].stageText, 'M3 執行中')
+})
+
 test('跑馬燈：整案只剩等你、而且最前步驟是執行中，才改寫待你決定', () => {
   const card = { id: 'd-silver', status: 'open', kind: 'intake', authority: 'owner_only', milestone: 'M4' }
   const blocked = buildMarqueeItems([{
