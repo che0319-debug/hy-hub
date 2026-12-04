@@ -1,10 +1,12 @@
 // 依 HY 2026-11-08 角色截圖：黑色 HY 四瓣星、Atlas 黑圓、Sam 橘六邊形、
 // Wade 粉紅水滴、小因粉紅圓角塊、950157 藍圓、Nana 橘色雲朵。
+// K 組四人各自一種形狀與顏色（2026-12-04 第二批）：CW 青綠圓角方塊、Tiffany 紫色圓角三角、
+// Frank 咖啡色菱形、Terry 天藍八角。顏色刻意避開狀態五色（灰、藍、琥珀、綠、紅）與 950157 的藍圓。
 // 角色本色與腳下工作狀態色分開；執行者造型維持不變。
 import { Group, Mesh, TorusGeometry, SphereGeometry, MeshBasicMaterial, Shape, ExtrudeGeometry } from 'three';
 import { B, sph, cyl, box } from './geo.js';
 
-export const BOT_COLORS = { atlas: 0x000000, emma: 0x000000, xiaoyin: 0xf63898, sam: 0xf39825, p950157: 0x2d85f7, hy: 0x000000, nana: 0xf39825, claude: 0xff8a1f, gpt: 0x9bd62c, grokbuild: 0xeceff3 };
+export const BOT_COLORS = { atlas: 0x000000, emma: 0x000000, xiaoyin: 0xf63898, sam: 0xf39825, p950157: 0x2d85f7, hy: 0x000000, nana: 0xf39825, cw: 0x1fb5a3, tiffany: 0x8a5cf5, frank: 0x9a6b3f, terry: 0x1aa7d9, claude: 0xff8a1f, gpt: 0x9bd62c, grokbuild: 0xeceff3 };
 export const WADE_LOOK = { body: 0xf63898, eye: 0xffffff };
 // HY 隊長徽章上的小圓點。跟 950157 同一個藍，不再用 Sam 的橘。
 export const LEADER_BADGE_COLOR = 0x2d85f7;
@@ -18,8 +20,10 @@ function portraitEyes(b, z, y = 0.285, dx = 0.065) {
 
 // 平滑輪廓加厚及圓邊，讓正面符合截圖、旋轉時仍保有 3D 體積。
 function silhouette(kind) {
-  const s = new Shape();
-  if (kind === 'hy') {
+  const s = K_SHAPES[kind] ? K_SHAPES[kind]() : new Shape();
+  if (K_SHAPES[kind]) {
+    // K 組：形狀已在 roundedPoly 內建好
+  } else if (kind === 'hy') {
     s.moveTo(-0.105, 0.10);
     s.bezierCurveTo(-0.10, 0.20, -0.035, 0.29, 0.015, 0.24);
     s.bezierCurveTo(0.06, 0.21, 0.085, 0.16, 0.105, 0.11);
@@ -74,6 +78,27 @@ function silhouette(kind) {
   return g;
 }
 
+// 圓角多邊形：每個角用二次曲線倒圓，rot 讓四人的正面也帶一點不對稱傾角，與既有角色同風格。
+function roundedPoly(pts, r, rot = 0) {
+  const c = Math.cos(rot), sn = Math.sin(rot), P = pts.map(([x, y]) => [x * c - y * sn, x * sn + y * c]);
+  const s = new Shape(), n = P.length;
+  for (let i = 0; i < n; i++) {
+    const [px, py] = P[(i + n - 1) % n], [x, y] = P[i], [nx, ny] = P[(i + 1) % n];
+    const l1 = Math.hypot(x - px, y - py), l2 = Math.hypot(nx - x, ny - y);
+    const a = [x + (px - x) / l1 * r, y + (py - y) / l1 * r], b = [x + (nx - x) / l2 * r, y + (ny - y) / l2 * r];
+    if (i) s.lineTo(a[0], a[1]); else s.moveTo(a[0], a[1]);
+    s.quadraticCurveTo(x, y, b[0], b[1]);
+  }
+  return s;
+}
+const K_SHAPES = {
+  cw: () => roundedPoly([[-0.2, 0.2], [0.2, 0.2], [0.2, -0.2], [-0.2, -0.2]], 0.07, 0.12),
+  tiffany: () => roundedPoly([[0, 0.27], [0.25, -0.18], [-0.25, -0.18]], 0.07, -0.1),
+  frank: () => roundedPoly([[0, 0.28], [0.25, 0], [0, -0.28], [-0.25, 0]], 0.06, 0.1),
+  terry: () => roundedPoly(Array.from({ length: 8 }, (_, i) => [Math.cos(Math.PI / 8 + i * Math.PI / 4) * 0.25, Math.sin(Math.PI / 8 + i * Math.PI / 4) * 0.25]), 0.045, 0.18),
+};
+const K_EYES = { cw: [0.31, 0.06], tiffany: [0.26, 0.055], frank: [0.29, 0.05], terry: [0.285, 0.06] };
+
 function leaderBadge(b) {
   const x = 0.18, y = 0.12, z = 0.175;
   b.add(cyl(0.077, 0.077, 0.018, 24), 0xffffff, { x, y, z, rx: Math.PI / 2 });
@@ -103,6 +128,13 @@ function bodyGeo(kind) {
       b.add(silhouette(kind), BOT_COLORS[kind], { y: 0.29, g: [0.90, 1.04] });
       portraitEyes(b, 0.151, 0.31);
       if (kind === 'hy') leaderBadge(b);
+      break; }
+    case 'cw':
+    case 'tiffany':
+    case 'frank':
+    case 'terry': {
+      b.add(silhouette(kind), BOT_COLORS[kind], { y: 0.285, g: [0.90, 1.04] });
+      portraitEyes(b, 0.151, K_EYES[kind][0], K_EYES[kind][1]);
       break; }
     case 'claude': {   // 橘色像素小怪物：方身、兩側方手、四隻短腳、兩顆黑色直長眼
       const O = BOT_COLORS.claude;
