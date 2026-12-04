@@ -1,0 +1,10 @@
+/* 章節目錄（token 帶預設值，沒引用 hy-ui.css 的看板也能用）：貼在分頁列下方，窄螢幕可左右滑，不撐出橫向捲軸 */
+.hy-toc { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; max-width: 100%; overflow-x: auto; padding: 6px 12px;
+  background: var(--hy-surface,#ffffff); border-bottom: 1px solid var(--hy-line,#e2e6ee); font-size: var(--hy-fs-meta,13px); }
+.hy-toc[hidden] { display: none; }
+.hy-toc-label { flex: none; color: var(--hy-dim,#8c96aa); font-size: var(--hy-fs-tiny,12px); font-weight: 600; }
+.hy-toc-link { flex: none; display: inline-flex; align-items: center; min-height: var(--hy-tap,44px); padding: 0 12px; border-radius: var(--hy-r-pill,999px);
+  background: var(--hy-wait-bg,#eef1f5); color: var(--hy-ink,#13213a); text-decoration: none; white-space: nowrap; }
+.hy-toc-link:hover { background: var(--hy-ai-bg,#e6eefc); color: var(--hy-brand,#1d4ed8); }
+.hy-toc-link:focus-visible { outline: 2px solid var(--hy-brand,#1d4ed8); outline-offset: 1px; }
+.hy-toc-target { scroll-margin-top: 64px; }
