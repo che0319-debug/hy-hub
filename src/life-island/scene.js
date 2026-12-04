@@ -338,16 +338,19 @@ const nearestRoad = (id, x, z) => roads[id].cells.reduce((best, c) => { const d 
   FIGS.forEach((f, i) => {
     const zb = bldList.find(b => b.bd.id === f.zone), stay = f.status === 'you' || f.status === 'bad';
     // 起點：建築前方（朝鏡頭那側）最近的馬路格；停在原地的人各自錯開
-    const front = figureFront({ x: zb.x, z: zb.z }, i, CAMAZ);
-    const c0 = nearestRoad(f.island, front.x, front.z);
+    // K 組四人：站位相對總部偏移（錯開、不重疊），活動範圍縮小，各自待在自己那一段；其他人不變。
+    const sp = f.spot || null, hx = zb.x + (sp ? sp.dx : 0), hz = zb.z + (sp ? sp.dz : 0);
+    const front = figureFront({ x: hx, z: hz }, i, CAMAZ);
+    let c0 = nearestRoad(f.island, front.x, front.z);
+    if (sp) { const taken = new Set(bots.map(b => b.ci + ',' + b.cj)); const free = roads[f.island].cells.filter(c => !taken.has(c.i + ',' + c.j)).sort((p, q) => Math.hypot(p.i - front.x, p.j - front.z) - Math.hypot(q.i - front.x, q.j - front.z)); if (taken.has(c0.i + ',' + c0.j) && free.length) c0 = free[0]; }
     const bot = makeBot(f.kind, matToon, matOL, f.status);
     bot.root.position.set(c0.i, 0.02, c0.j); bot.root.rotation.y = CAMAZ; bot.root.scale.setScalar(FS);
     bot.mesh.userData.bid = 'bot:' + f.id; pickMeshes.push(bot.mesh);
     scene.add(bot.root);
-    const lp = { kind: 'bot', id: f.id, name: f.name, status: f.status, staticInfo: !!f.staticInfo, idx: i, x: c0.i, y: 0.02 + 0.82 * FS, z: c0.j };
+    const lp = { kind: 'bot', id: f.id, name: f.name, dept: f.dept || '', status: f.status, staticInfo: !!f.staticInfo, idx: i, x: c0.i, y: 0.02 + 0.82 * FS, z: c0.j };
     labelPts.push(lp);
     bots.push({ bot, f, lp, isl: f.island, phase: i * 1.3, pos: [c0.i, c0.j], ci: c0.i, cj: c0.j, from: [c0.i, c0.j], to: null, t: 0, wait: 0.5 + i * 0.6, moving: false, stay, wantStay: stay, wantStay: stay,
-      zone: { x: zb.x, z: zb.z, r: 7 }, homeIsl: f.island, homeZone: { x: zb.x, z: zb.z, r: 7 }, legs: [], bridge: null, away: false, nextTrip: 25 + i * 9 + Math.random() * 25, prev: null, rot: CAMAZ, ox: (i % 3 - 1) * 0.16, oz: ((i + 1) % 3 - 1) * 0.16, hello: false });
+      zone: { x: hx, z: hz, r: sp ? 3.5 : 7 }, homeIsl: f.island, homeZone: { x: hx, z: hz, r: sp ? 3.5 : 7 }, legs: [], bridge: null, away: false, nextTrip: 25 + i * 9 + Math.random() * 25, prev: null, rot: CAMAZ, ox: (i % 3 - 1) * 0.16, oz: ((i + 1) % 3 - 1) * 0.16, hello: false });
   });
 }
 // ---- 過橋：外島隊員偶爾去別的島逛逛，再走回自己的島 ----
@@ -559,7 +562,7 @@ function fillProjectLabel(el, label, fallback) {
 const labels = labelPts.filter(p => p.kind !== 'fig' && !p.deco).map(p => {
   const el = document.createElement('div');
   el.className = 'li-label ' + (p.kind === 'island' ? 'li-label-island' : p.kind === 'bot' ? 'li-label-bot' : 'li-label-bldg');
-  if (p.kind === 'bot' && p.staticInfo) { el.title = p.name; el.appendChild(document.createTextNode(p.name)); } else if (p.kind === 'bot') { el.dataset.s = p.status; el.title = p.name + '：' + STATUS_INFO[p.status]; const dot = document.createElement('i'); el.appendChild(dot); el.appendChild(document.createTextNode(p.name)); const st = document.createElement('span'); st.textContent = '・' + STATUS_INFO[p.status]; el.appendChild(st); } else if (p.project) { el.textContent = p.name; el.title = p.name; el.dataset.slot = 'pending'; } else
+  if (p.kind === 'bot' && p.staticInfo) { el.title = p.name; el.appendChild(document.createTextNode(p.name)); } else if (p.kind === 'bot') { el.dataset.s = p.status; el.title = (p.dept ? p.name + '（' + p.dept + '）' : p.name) + '：' + STATUS_INFO[p.status]; const dot = document.createElement('i'); el.appendChild(dot); el.appendChild(document.createTextNode(p.dept ? p.name + '・' + p.dept : p.name)); const st = document.createElement('span'); st.textContent = '・' + STATUS_INFO[p.status]; el.appendChild(st); } else if (p.project) { el.textContent = p.name; el.title = p.name; el.dataset.slot = 'pending'; } else
   el.textContent = p.name;
   if (p.kind === 'bot') { el.setAttribute('role', 'button'); el.tabIndex = 0; el.addEventListener('click', () => api.select('bot:' + p.id, true)); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.select('bot:' + p.id, true); } }); }
   if (p.kind === 'bldg') { el.setAttribute('role', 'button'); el.tabIndex = 0; el.addEventListener('click', () => api.select(p.id, true)); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.select(p.id, true); } }); }

@@ -199,21 +199,21 @@ test('K 組掛在 950157 底下，各自計數，選核心不混進成員卡', (
     assert.equal(person.parent, 'p950157')
     assert.equal(person.island, 'biz')
     assert.equal(person.zone, 'hq')
-    assert.equal(person.staticInfo, true)
+    assert.notEqual(person.staticInfo, true, '第二批 8：K 組不再是靜態介紹，島上疊即時狀態')
+    assert.match(person.dept, /^K[123]00$/)
+    assert.ok(person.spot && Number.isFinite(person.spot.dx) && Number.isFinite(person.spot.dz), '站位偏移')
     assert.equal(person.persona, null)
     assert.equal(person.source, null)
     assert.equal(person.board, null)
     assert.equal(person.kind, id)   // 第二批 6：四人各有自己的造型，不再借 950157
     assert.equal(HELPERS.includes(person), false)
-    assert.equal(LIVE_FIGS.has(id), false)
+    assert.equal(LIVE_FIGS.has(id), true)
     assert.equal(canonicalOwnerBot(id), id)
     assert.equal(fig.kind, id)
-    assert.equal(fig.staticInfo, true)
+    assert.equal(fig.staticInfo, false)
+    assert.equal(fig.dept, person.dept)
     assert.deepEqual(figureHome(fig), buildingWorld('biz', 'hq'))
-    const live = new Proxy({}, { get() { throw new Error(`${id} must not read live data`) } })
-    assert.deepEqual(islandBotCard(fig, live, false), {
-      staticInfo: true, name: person.name, role: posts[id], intro: posts[id],
-    })
+    assert.deepEqual(islandBotCard(fig, {}, false), { staticInfo: false }, '走即時卡片（角色＋正在做）')
     assert.equal(officeTeam({ id, owner_bot: id }).find(m => m.role === '負責 Bot').name, person.name)
   }
   const off = deriveOffice({
@@ -388,9 +388,9 @@ test('deriveRunners：沒有資料就是空物件；未知 runner 忽略', () =>
   assert.equal(r.gpt.status, 'wait'); assert.equal(r.claude.status, 'wait')
 })
 
-test('LIVE_FIGS：四位小幫手、Atlas（營運長）與三位執行者', () => {
-  for (const id of ['hy', 'p950157', 'xiaoyin', 'sam', 'atlas', 'gpt', 'claude', 'grokbuild']) assert.ok(LIVE_FIGS.has(id), id)
-  for (const id of ['cw', 'tiffany', 'frank', 'terry', 'emma', 'wade', 'nana']) assert.equal(LIVE_FIGS.has(id), false, id)
+test('LIVE_FIGS：四位小幫手、Atlas（營運長）、K 組四人與三位執行者', () => {
+  for (const id of ['hy', 'p950157', 'xiaoyin', 'sam', 'atlas', 'cw', 'tiffany', 'frank', 'terry', 'gpt', 'claude', 'grokbuild']) assert.ok(LIVE_FIGS.has(id), id)
+  for (const id of ['emma', 'wade', 'nana']) assert.equal(LIVE_FIGS.has(id), false, id)
   assert.ok(!Object.values(RUNNER_FIG).includes('atlas'))   // Atlas 不再對應任何工作通道
   assert.equal(RUNNER_FIG['chatgpt-work'], 'gpt')
 })
@@ -491,4 +491,26 @@ test('K 組四人的外型與顏色依 Grok Bot 側邊欄頭像：同一個藍�
   }
   assert.equal(new Set(Object.values(sizes)).size, 4, '四個輪廓的外框各不相同：' + JSON.stringify(sizes))
   mat.dispose()
+})
+
+test('第二批 8：K 組四人的島上站位彼此錯開，且與 950157 不同；Wade／Nana／Emma 仍是靜態', () => {
+  const ks = ROSTER.filter(r => r.group === 'kteam')
+  assert.equal(ks.length, 4)
+  const spots = ks.map(r => r.spot)
+  for (let i = 0; i < spots.length; i++) {
+    assert.ok(Math.hypot(spots[i].dx, spots[i].dz) > 0.5, ks[i].id + ' 不在 950157 腳下')
+    for (let j = i + 1; j < spots.length; j++) assert.ok(Math.hypot(spots[i].dx - spots[j].dx, spots[i].dz - spots[j].dz) >= 1.2, '站位錯開')
+  }
+  assert.deepEqual(['K100', 'K100', 'K200', 'K300'], ['cw', 'tiffany', 'frank', 'terry'].map(id => ROSTER.find(r => r.id === id).dept))
+  for (const id of ['wade', 'nana', 'emma']) { assert.equal(FIGURES.find(f => f.id === id).staticInfo, true); assert.equal(LIVE_FIGS.has(id), false) }
+})
+test('第二批 8：K 組有 open 決策 → you（停在原地），沒專案 → 名下還沒有專案', async () => {
+  const { armyMemberView } = await import('../src/botRoster.js')
+  const off = deriveOffice({ projects: [{ id: 'tf1', title: '觸覺', ownerBot: 'tiffany', stage: 'running' }], decisions: [{ id: 'd1', projectId: 'tf1' }] })
+  assert.equal(off.byAgent.tiffany.status, 'you')
+  const v = armyMemberView(ROSTER.find(r => r.id === 'tiffany'), { byAgent: off.byAgent, loaded: true })
+  assert.equal(v.status, 'you')
+  assert.match(v.doing, /執行中/)
+  const none = armyMemberView(ROSTER.find(r => r.id === 'frank'), { byAgent: {}, loaded: true })
+  assert.equal(none.doing, '名下還沒有專案')
 })

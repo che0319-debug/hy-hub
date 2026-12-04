@@ -7,6 +7,7 @@
 // persona：人設與記憶頁（/agent/:id）的 id。source：待辦資料裡的 _source 標記。
 // ownerId：Wade 在 HY Life OS 既有的身分代號，與 agent 對齊為 fitness。
 // staticInfo：Life 島卡片只顯示 intro，不讀待辦、記憶或 roster 狀態。
+// dept／spot：K 組四人的部門標示與島上站位偏移（相對總部，世界座標，只是裝飾，不寫入任何資料）。
 // parent：只決定 AI 軍團頁排在哪位核心底下。選核心篩專案時不含組員。
 export const ROSTER = [
   { id: 'hy', group: 'helper', name: 'HY', role: '個人核心・總管', post: '隱地島隊長', island: 'life', zone: 'dojo', kind: 'hy',
@@ -34,18 +35,18 @@ export const ROSTER = [
     agent: 'english', persona: null, source: null, board: null, staticInfo: true, parent: 'hy',
     intro: '英文小老師，在隱地島人生修練館附近。' },
   // K 組跟 950157 同一座科研島總部，不另開島。Office 身分與名冊 id 相同。
-  // 四人各有自己的 3D kind 與頭像（第二批，依 Grok Bot 側邊欄頭像）：CW 藍色傾斜圓角方、Tiffany 藍色橫橢圓軟糖、Frank 藍色小山形軟糖、Terry 藍色七角星（顏色同 950157 的藍）。不進待辦或記憶。
+  // 四人各有自己的 3D kind 與頭像（第二批，依 Grok Bot 側邊欄頭像）；不再是靜態介紹，島上與軍團卡共用同一份 Office 狀態：CW 藍色傾斜圓角方、Tiffany 藍色橫橢圓軟糖、Frank 藍色小山形軟糖、Terry 藍色七角星（顏色同 950157 的藍）。不進待辦或記憶。
   { id: 'cw', group: 'kteam', name: 'CW', role: 'K100 電子皮膚 Leader Bot', post: 'K100 電子皮膚 Leader Bot', island: 'biz', zone: 'hq', kind: 'cw',
-    agent: 'cw', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
+    agent: 'cw', persona: null, source: null, board: null, dept: 'K100', spot: { dx: -2.2, dz: 1.2 }, parent: 'p950157',
     intro: 'K100 電子皮膚 Leader Bot' },
   { id: 'tiffany', group: 'kteam', name: 'Tiffany', role: 'K100 觸覺計畫含 A+', post: 'K100 觸覺計畫含 A+', island: 'biz', zone: 'hq', kind: 'tiffany',
-    agent: 'tiffany', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
+    agent: 'tiffany', persona: null, source: null, board: null, dept: 'K100', spot: { dx: -0.6, dz: 2.4 }, parent: 'p950157',
     intro: 'K100 觸覺計畫含 A+' },
   { id: 'frank', group: 'kteam', name: 'Frank', role: 'K200 AI／FEM／數位雙生', post: 'K200 AI／FEM／數位雙生', island: 'biz', zone: 'hq', kind: 'frank',
-    agent: 'frank', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
+    agent: 'frank', persona: null, source: null, board: null, dept: 'K200', spot: { dx: 1.6, dz: 1.2 }, parent: 'p950157',
     intro: 'K200 AI／FEM／數位雙生' },
   { id: 'terry', group: 'kteam', name: 'Terry', role: 'K300 面板級封裝', post: 'K300 面板級封裝', island: 'biz', zone: 'hq', kind: 'terry',
-    agent: 'terry', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
+    agent: 'terry', persona: null, source: null, board: null, dept: 'K300', spot: { dx: 3.0, dz: -0.4 }, parent: 'p950157',
     intro: 'K300 面板級封裝' },
 ]
 

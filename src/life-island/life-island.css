@@ -114,7 +114,6 @@ a.li-chip { text-decoration: none; }
 .li-page { margin: 0 -24px -24px -24px; }
 .li-page .li-stage { border-radius: 0; }
 
-.li-btn-soon { border-style: dashed !important; color: var(--hy-muted); background: transparent; cursor: not-allowed; }
 
 /* 小地圖 */
 .li-map { position: absolute; z-index: 4; left: 12px; bottom: 56px; width: 230px; height: 150px; border-radius: 14px; background: rgba(255, 255, 255, .88); box-shadow: 0 2px 12px rgba(14, 39, 51, .25); }
