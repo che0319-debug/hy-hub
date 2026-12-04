@@ -21,14 +21,16 @@ const office = mapOffice({
   decisions: [{ id: 'd1', project: 'c', status: 'open', title: '要不要補件', kind: 'approval', questions: [] }],
 }, { cards: [] })
 
-test('名冊：四位小幫手＋執行者、Atlas、Emma 與 K 組，id 不重複', () => {
+test('名冊：四位小幫手＋執行者、Atlas、Emma、劍心、阿樂與 K 組，id 不重複', () => {
   assert.equal(HELPERS.length, 4)
   assert.equal(ROSTER.filter(r => r.group === 'executor').length, 3)
   assert.equal(ROSTER.filter(r => r.group === 'coo').length, 1)
   assert.equal(ROSTER.filter(r => r.group === 'tutor').length, 1)
   assert.equal(ROSTER.filter(r => r.group === 'kteam').length, 4)
-  assert.equal(ROSTER.length, 15)
-  assert.equal(new Set(ROSTER.map(r => r.id)).size, 15)
+  assert.equal(ROSTER.filter(r => r.group === 'growth').length, 1)
+  assert.equal(ROSTER.filter(r => r.group === 'leisure').length, 1)
+  assert.equal(ROSTER.length, 17)
+  assert.equal(new Set(ROSTER.map(r => r.id)).size, 17)
   assert.deepEqual(HELPERS.map(h => h.agent), ['hy', '950157', 'family', 'sam'])
 })
 
@@ -250,9 +252,8 @@ test('K 組掛在 950157 底下，各自計數，選核心不混進成員卡', (
   assert.equal(armyCountText(terry.office, true), '執行中 0・待審 0・完成 1')
 })
 
-test('HY 隊長徽章是藍點，不是 Sam 的橘', () => {
-  assert.equal(LEADER_BADGE_COLOR, 0x2d85f7)
-  assert.notEqual(LEADER_BADGE_COLOR, BOT_COLORS.sam)
+test('HY 隊長徽章是側邊欄的橘色星，不是藍點', () => {
+  assert.equal(LEADER_BADGE_COLOR, 0xf59312)
   const mat = new MeshBasicMaterial()
   const bot = makeBot('hy', mat, null, 'wait')
   const col = bot.mesh.geometry.attributes.color.array
@@ -260,12 +261,51 @@ test('HY 隊長徽章是藍點，不是 Sam 的橘', () => {
   for (let i = 0; i < col.length; i += 3) {
     const r = col[i], g = col[i + 1], b = col[i + 2]
     if (b > 0.45 && b > r * 1.4 && r < 0.45) blue += 1
-    if (r > 0.7 && g > 0.35 && g < 0.8 && b < 0.3) orange += 1
+    if (r > 0.8 && g > 0.2 && g < 0.4 && b < 0.1) orange += 1
   }
-  assert.ok(blue > 10, `blue vertices ${blue}`)
-  assert.equal(orange, 0)
+  assert.ok(orange > 10, `orange vertices ${orange}`)
+  assert.equal(blue, 0)
   bot.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== mat) o.material.dispose() })
   mat.dispose()
+})
+
+test('劍心與阿樂在隱地島：黑色圓角五邊形與黑色水滴，沒有 Office 身分，也不是 Atlas 的黑圓球', () => {
+  for (const [id, name, zone, kind] of [['jianxin', '劍心', 'dojo', 'jianxin'], ['ale', '阿樂', 'lakeside', 'ale']]) {
+    const r = ROSTER.find(x => x.id === id), fig = FIGURES.find(f => f.id === id)
+    assert.equal(r.name, name)
+    assert.equal(r.island, 'life')
+    assert.equal(r.zone, zone)
+    assert.equal(r.kind, kind)
+    assert.equal(r.parent, 'hy')
+    assert.equal(r.agent, null)
+    assert.equal(r.staticInfo, true)
+    assert.ok(r.intro.length > 0)
+    assert.equal(HELPERS.some(h => h.id === id), false)
+    assert.equal(OWNER_BOT_ORDER.includes(id), false)
+    assert.equal(LIVE_FIGS.has(id), false)
+    assert.equal(canonicalOwnerBot(id), '')
+    assert.equal(BOT_COLORS[id], 0x000000)
+    assert.equal(fig.zone, zone)
+    assert.equal(fig.staticInfo, true)
+    assert.ok(buildingWorld('life', zone), `${zone} 在隱地島上有建築`)
+    const view = armyMemberView(r, { loaded: true })
+    assert.equal(view.doing, null)
+    assert.equal(view.office, null)
+    assert.equal(armyCountText(view.office, true), '—')
+  }
+  // 三個黑色角色與 Atlas 的圓球是不同的 3D 外形（頂點數、形狀範圍都不同）
+  const mat = new MeshBasicMaterial()
+  const dims = {}
+  for (const k of ['atlas', 'emma', 'jianxin', 'ale']) {
+    const bot = makeBot(k, mat, null)
+    const g = bot.mesh.geometry; g.computeBoundingBox()
+    dims[k] = { n: g.attributes.position.count, w: +(g.boundingBox.max.x - g.boundingBox.min.x).toFixed(3), h: +(g.boundingBox.max.y - g.boundingBox.min.y).toFixed(3) }
+    bot.root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== mat) o.material.dispose() })
+  }
+  mat.dispose()
+  for (const k of ['emma', 'jianxin', 'ale']) assert.notEqual(dims[k].n, dims.atlas.n, k)
+  assert.notEqual(dims.emma.n + ':' + dims.emma.w, dims.jianxin.n + ':' + dims.jianxin.w)
+  assert.notEqual(dims.ale.w + ':' + dims.ale.h, dims.jianxin.w + ':' + dims.jianxin.h)
 })
 
 test('所有名冊角色都可產生有效、可點選的 3D 模型', () => {

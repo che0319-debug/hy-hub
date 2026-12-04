@@ -6,17 +6,17 @@ import { OWNER_BOT_ORDER, canonicalOwnerBot, deriveOffice } from '../src/life-is
 
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
 
-test('軍團四欄：核心在上，組員在對應核心下，一共 12 張', () => {
+test('軍團四欄：核心在上，組員在對應核心下，一共 14 張', () => {
   const groups = armyGroups()
   assert.equal(CORE_BOTS, HELPERS)
   assert.deepEqual(groups.map(g => g.lead.id), ['hy', 'p950157', 'xiaoyin', 'sam'])
   assert.deepEqual(groups.map(g => g.lead.name), ['HY', '950157', '小因', 'Sam'])
-  assert.deepEqual(groups.find(g => g.lead.id === 'hy').members.map(m => m.id), ['atlas', 'emma'])
+  assert.deepEqual(groups.find(g => g.lead.id === 'hy').members.map(m => m.id), ['atlas', 'emma', 'jianxin', 'ale'])
   assert.deepEqual(groups.find(g => g.lead.id === 'p950157').members.map(m => m.id), ['cw', 'tiffany', 'frank', 'terry'])
   assert.deepEqual(groups.find(g => g.lead.id === 'xiaoyin').members.map(m => m.id), ['wade'])
   assert.deepEqual(groups.find(g => g.lead.id === 'sam').members.map(m => m.id), ['nana'])
-  assert.deepEqual(armyCardIds(), ['hy', 'atlas', 'emma', 'p950157', 'cw', 'tiffany', 'frank', 'terry', 'xiaoyin', 'wade', 'sam', 'nana'])
-  assert.equal(armyCardIds().length, 12)
+  assert.deepEqual(armyCardIds(), ['hy', 'atlas', 'emma', 'jianxin', 'ale', 'p950157', 'cw', 'tiffany', 'frank', 'terry', 'xiaoyin', 'wade', 'sam', 'nana'])
+  assert.equal(armyCardIds().length, 14)
   for (const id of ['emma', 'wade', 'nana', 'atlas', 'cw', 'tiffany', 'frank', 'terry']) assert.equal(HELPERS.some(h => h.id === id), false)
   assert.equal(ROSTER.find(r => r.id === 'emma').agent, 'english')
   assert.equal(ROSTER.find(r => r.id === 'wade').agent, 'fitness')
