@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:transparent">
+<canvas id="c" width="512" height="512"></canvas>
+<script type="module">
+import { WebGLRenderer, Scene, OrthographicCamera, AmbientLight, DirectionalLight } from 'three'
+import { makeBot } from '/src/life-island/bots.js'
+import { toon, outline } from '/src/life-island/mats.js'
+// 與既有 public/avatars/*.png 同一套：toon 材質＋描邊，512x512 透明底，正面略偏轉。
+const kind = new URLSearchParams(location.search).get('kind') || 'p950157'
+const renderer = new WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, alpha: true, preserveDrawingBuffer: true })
+renderer.setPixelRatio(1); renderer.setSize(512, 512, false); renderer.setClearColor(0x000000, 0)
+const scene = new Scene()
+scene.add(new AmbientLight(0xffffff, 1.6))
+const sun = new DirectionalLight(0xffffff, 1.6); sun.position.set(-1.2, 2, 3); scene.add(sun)
+const bot = makeBot(kind, toon(), outline(0.011), 'wait')
+bot.ring.visible = false; bot.dot.visible = false; bot.dotRing.visible = false
+bot.root.rotation.y = new URLSearchParams(location.search).get('ry') ? Number(new URLSearchParams(location.search).get('ry')) : -0.35
+scene.add(bot.root)
+const HALF = Number(new URLSearchParams(location.search).get('half') || 0.30)
+const cam = new OrthographicCamera(-HALF, HALF, HALF, -HALF, 0.1, 10)
+const CY = Number(new URLSearchParams(location.search).get('cy') || 0.235); cam.position.set(0, CY, 4); cam.lookAt(0, CY, 0)
+renderer.render(scene, cam)
+window.__done = true
+</script>

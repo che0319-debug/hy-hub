@@ -34,17 +34,17 @@ export const ROSTER = [
     agent: 'english', persona: null, source: null, board: null, staticInfo: true, parent: 'hy',
     intro: '英文小老師，在隱地島人生修練館附近。' },
   // K 組跟 950157 同一座科研島總部，不另開島。Office 身分與名冊 id 相同。
-  // 3D kind 與軍團頭像先重用 p950157（藍圓）。這是權宜，尚未另做造型。不進待辦或記憶。
-  { id: 'cw', group: 'kteam', name: 'CW', role: 'K100 電子皮膚 Leader Bot', post: 'K100 電子皮膚 Leader Bot', island: 'biz', zone: 'hq', kind: 'p950157',
+  // 四人各有自己的 3D kind 與頭像（第二批，依 Grok Bot 側邊欄頭像）：CW 藍色傾斜圓角方、Tiffany 藍色橫橢圓軟糖、Frank 藍色小山形軟糖、Terry 藍色七角星（顏色同 950157 的藍）。不進待辦或記憶。
+  { id: 'cw', group: 'kteam', name: 'CW', role: 'K100 電子皮膚 Leader Bot', post: 'K100 電子皮膚 Leader Bot', island: 'biz', zone: 'hq', kind: 'cw',
     agent: 'cw', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
     intro: 'K100 電子皮膚 Leader Bot' },
-  { id: 'tiffany', group: 'kteam', name: 'Tiffany', role: 'K100 觸覺計畫含 A+', post: 'K100 觸覺計畫含 A+', island: 'biz', zone: 'hq', kind: 'p950157',
+  { id: 'tiffany', group: 'kteam', name: 'Tiffany', role: 'K100 觸覺計畫含 A+', post: 'K100 觸覺計畫含 A+', island: 'biz', zone: 'hq', kind: 'tiffany',
     agent: 'tiffany', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
     intro: 'K100 觸覺計畫含 A+' },
-  { id: 'frank', group: 'kteam', name: 'Frank', role: 'K200 AI／FEM／數位雙生', post: 'K200 AI／FEM／數位雙生', island: 'biz', zone: 'hq', kind: 'p950157',
+  { id: 'frank', group: 'kteam', name: 'Frank', role: 'K200 AI／FEM／數位雙生', post: 'K200 AI／FEM／數位雙生', island: 'biz', zone: 'hq', kind: 'frank',
     agent: 'frank', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
     intro: 'K200 AI／FEM／數位雙生' },
-  { id: 'terry', group: 'kteam', name: 'Terry', role: 'K300 面板級封裝', post: 'K300 面板級封裝', island: 'biz', zone: 'hq', kind: 'p950157',
+  { id: 'terry', group: 'kteam', name: 'Terry', role: 'K300 面板級封裝', post: 'K300 面板級封裝', island: 'biz', zone: 'hq', kind: 'terry',
     agent: 'terry', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
     intro: 'K300 面板級封裝' },
 ]

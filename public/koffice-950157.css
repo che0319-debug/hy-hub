@@ -16,3 +16,10 @@
 .ko-canvas{position:absolute}
 @media (max-width:639px){.ko-stage{width:calc(100% + 16px);margin:0 -8px;border-radius:0}.ko-person-detail{padding:0 4px}}
 @media (min-width:1024px){.ko-card{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:start}.ko-card>*{grid-column:1/-1}.ko-card>h2{grid-column:1;grid-row:1;align-self:center;margin:0 0 6px}.ko-card>.ko-actions{grid-column:2;grid-row:1;margin:0 0 6px;flex-wrap:nowrap}}
+.ko-tag{position:absolute;transform:translate(-50%,0);display:inline-flex;align-items:center;gap:3px;border-radius:var(--hy-r-pill);padding:1px 6px;background:var(--hy-surface);color:var(--hy-ink);font-size:11px;font-weight:700;line-height:1.4;white-space:nowrap;pointer-events:none;box-shadow:0 0 0 1px var(--hy-line)}
+.ko-tag-glyph{font-style:normal;font-size:10px}
+.ko-tag-dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+/* 空值改成完整中文（尚未填寫），欄寬固定讓每列對齊、不逐字折行 */
+.ko-timeline{grid-template-columns:38px repeat(11,minmax(0,1fr)) 4.2em}
+.ko-tl-end{white-space:nowrap}
+@media(max-width:639px){.ko-timeline{grid-template-columns:34px repeat(11,minmax(0,1fr)) 4.2em}.ko-tag{font-size:10px;padding:0 4px}.ko-tag-glyph{font-size:9px}.ko-tag-dot{width:6px;height:6px}}
