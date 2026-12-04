@@ -150,7 +150,9 @@ export class OfficeReadError extends Error {
 
 export async function loadBotOffice({ headers = {}, signal, fetcher = fetch, base = import.meta.env?.VITE_API_BASE || '' } = {}) {
   const results = await Promise.all(['state', 'index'].map(async name => {
-    const response = await fetcher(`${base.replace(/\/$/, '')}/api/office/${name}`, { method: 'GET', headers, signal, cache: 'no-store' })
+    // 後端預設只回最近 100 筆 logs；工作日誌與「最後活動」要完整 logs，所以明確要求 all。
+    const query = name === 'state' ? '?logs_limit=all' : ''
+    const response = await fetcher(`${base.replace(/\/$/, '')}/api/office/${name}${query}`, { method: 'GET', headers, signal, cache: 'no-store' })
     if (response.status === 401) throw new OfficeReadError('auth', '登入已過期，請重新登入。')
     let data
     try { data = await response.json() } catch { throw new OfficeReadError('error', '資料格式異常，請稍後重新整理。') }

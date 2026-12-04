@@ -26,14 +26,21 @@ test('data layer uses only the two GET office endpoints with auth and no-store',
   const calls = []
   const signal = new AbortController().signal
   const result = await loadBotOffice({ base: 'https://api.example/', headers: { Authorization: 'test-only' }, signal,
-    fetcher: async (url, options) => { calls.push([url, options]); return new Response(JSON.stringify(url.endsWith('state') ? state : index), { headers: { 'X-Brain-Updated': state.updated } }) } })
-  assert.deepEqual(calls.map(c => c[0]).sort(), ['https://api.example/api/office/index', 'https://api.example/api/office/state'])
+    fetcher: async (url, options) => { calls.push([url, options]); return new Response(JSON.stringify(url.split('?')[0].endsWith('state') ? state : index), { headers: { 'X-Brain-Updated': state.updated } }) } })
+  assert.deepEqual(calls.map(c => c[0]).sort(), ['https://api.example/api/office/index', 'https://api.example/api/office/state?logs_limit=all'])
   assert.ok(calls.every(([, o]) => o.method === 'GET' && o.cache === 'no-store' && o.signal === signal && o.headers.Authorization === 'test-only'))
   assert.equal(result.projects.length, 2)
 })
 
+test('state read always asks for full logs so the journal and last activity are complete', async () => {
+  const urls = []
+  await loadBotOffice({ base: 'https://api.example', fetcher: async url => { urls.push(url); return new Response(JSON.stringify(url.split('?')[0].endsWith('state') ? state : index)) } })
+  assert.equal(urls.find(u => u.split('?')[0].endsWith('/state')), 'https://api.example/api/office/state?logs_limit=all')
+  assert.equal(urls.find(u => u.split('?')[0].endsWith('/index')).includes('logs_limit'), false)
+})
+
 test('stale header from either file propagates and updated headers override payload', async () => {
-  const result = await loadBotOffice({ fetcher: async url => new Response(JSON.stringify(url.endsWith('state') ? state : index), {
+  const result = await loadBotOffice({ fetcher: async url => new Response(JSON.stringify(url.split('?')[0].endsWith('state') ? state : index), {
     headers: { 'X-Brain-Stale': url.endsWith('index') ? '1' : '0', 'X-Brain-Updated': '2026-10-24T12:00:00+08:00' },
   }) })
   assert.equal(result.stale, true)
@@ -131,7 +138,7 @@ test('decisions accept project, card and legacy ref with project > card > ref pr
 })
 
 test('missing index keeps state projects and direct decisions visible with empty cards', async () => {
-  const result = await loadBotOffice({ fetcher: async url => url.endsWith('state')
+  const result = await loadBotOffice({ fetcher: async url => url.split('?')[0].endsWith('state')
     ? new Response(JSON.stringify({ ...state, decisions: [{ id: 'open', project: 'b', status: 'open' }] }), { headers: { 'X-Brain-Stale': '1' } })
     : new Response('{"error":"brain_data_not_ready"}', { status: 404 }) })
   assert.equal(result.projects.length, 2)
@@ -143,14 +150,14 @@ test('missing index keeps state projects and direct decisions visible with empty
 })
 
 test('missing state remains empty even when the index exists', async () => {
-  await assert.rejects(loadBotOffice({ fetcher: async url => url.endsWith('state')
+  await assert.rejects(loadBotOffice({ fetcher: async url => url.split('?')[0].endsWith('state')
     ? new Response('{"error":"brain_data_not_ready"}', { status: 404 })
     : new Response(JSON.stringify(index)) }), e => e.kind === 'empty')
 })
 
 test('index errors other than not-ready stay errors', async () => {
   for (const status of [401, 404, 502]) {
-    await assert.rejects(loadBotOffice({ fetcher: async url => url.endsWith('state')
+    await assert.rejects(loadBotOffice({ fetcher: async url => url.split('?')[0].endsWith('state')
       ? new Response(JSON.stringify(state)) : new Response('{"error":"different_error"}', { status }) }),
     e => e.kind === (status === 401 ? 'auth' : 'error'))
   }
