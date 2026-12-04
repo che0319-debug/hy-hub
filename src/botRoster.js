@@ -34,6 +34,15 @@ export const ROSTER = [
   { id: 'emma', group: 'tutor', name: 'Emma', role: '英文小老師', post: '英文小老師', island: 'life', zone: 'dojo', kind: 'emma',
     agent: 'english', persona: null, source: null, board: null, staticInfo: true, parent: 'hy',
     intro: '英文小老師，在隱地島人生修練館附近。' },
+  // 劍心（成長維度）與阿樂（休閒維度）：隱地島上的兩位角色，頭像是側邊欄的黑色圓角五邊形與黑色水滴，不是 Atlas 的黑圓球。
+  // 名冊裡沒有他們的 Office owner_bot，所以 agent 是 null，不編身分、不進待辦或記憶；軍團卡片的數字顯示「—」。
+  // 劍心站在人生修練館旁（道場），阿樂站在湖畔小屋旁（休閒）。介紹只寫已知的分工。
+  { id: 'jianxin', group: 'growth', name: '劍心', role: '成長維度・道場師父', post: '道場師父（成長）', island: 'life', zone: 'dojo', kind: 'jianxin',
+    agent: null, persona: null, source: null, board: null, staticInfo: true, parent: 'hy',
+    intro: '道場師父，負責成長維度，專管你「做」得夠不夠。' },
+  { id: 'ale', group: 'leisure', name: '阿樂', role: '休閒維度', post: '休閒維度', island: 'life', zone: 'lakeside', kind: 'ale',
+    agent: null, persona: null, source: null, board: null, staticInfo: true, parent: 'hy',
+    intro: '負責休閒維度，在隱地島湖畔小屋附近。' },
   // K 組跟 950157 同一座科研島總部，不另開島。Office 身分與名冊 id 相同。
   // 四人各有自己的 3D kind 與頭像（第二批，依 Grok Bot 側邊欄頭像）；不再是靜態介紹，島上與軍團卡共用同一份 Office 狀態：CW 藍色傾斜圓角方、Tiffany 藍色橫橢圓軟糖、Frank 藍色小山形軟糖、Terry 藍色七角星（顏色同 950157 的藍）。不進待辦或記憶。
   { id: 'cw', group: 'kteam', name: 'CW', role: 'K100 電子皮膚 Leader Bot', post: 'K100 電子皮膚 Leader Bot', island: 'biz', zone: 'hq', kind: 'cw',
@@ -72,6 +81,8 @@ const zeroOffice = () => ({ asks: 0, total: 0, running: 0, review: 0, hyDecision
 export function armyMemberView(person, { byAgent = {}, todos = {}, memory = null, loaded = false } = {}) {
   const agent = person?.agent || null
   const row = agent ? byAgent[agent] : null
+  // 沒有 Office 身分的靜態角色（劍心、阿樂）：沒有資料可讀，不顯示「名下還沒有專案」這種沒根據的斷言。
+  if (!agent && person?.staticInfo) return { status: 'wait', doing: null, office: null, todos: null, memory: null }
   if (row?.counts) {
     return {
       status: row.status || 'wait',
