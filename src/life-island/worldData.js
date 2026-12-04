@@ -95,7 +95,9 @@ export function deriveTodos(list, today) {
 // ---- 執行者：後端 runner → 3D 小人 id ----
 // GPT Chat 與 GPT Work 合為一位（GPT 小人含工作）；Grok 先接到 Grok Build；Atlas 還沒接。
 export const RUNNER_FIG = { 'gpt-chat': 'gpt', 'chatgpt-work': 'gpt', 'claude-worker': 'claude', 'claude-review': 'claude', grok: 'grokbuild', 'grok-review': 'grokbuild' }
-export const LIVE_FIGS = new Set([...HELPERS.map(h => h.id), 'atlas', ...Object.values(RUNNER_FIG)])
+// K 組四人（第二批）與小幫手同一份 Office 狀態；Wade／Nana／Emma 仍是靜態介紹。
+export const K_TEAM_IDS = ROSTER.filter(r => r.group === 'kteam').map(r => r.id)
+export const LIVE_FIGS = new Set([...HELPERS.map(h => h.id), 'atlas', ...K_TEAM_IDS, ...Object.values(RUNNER_FIG)])
 
 // 工作中＝有工作包執行中；其他＝等待。沒有資料就回空物件，不編造。
 export function deriveRunners(activity) {
