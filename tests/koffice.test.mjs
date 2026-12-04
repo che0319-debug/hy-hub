@@ -1,6 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {defaultDoc,taipeiYears,deptTimeline,bpCell,bpTotal,pendingCards,kPeopleView,EMPTY_TEXT,applyOpsLocal,validateProgram} from '../public/koffice-model.mjs';
 import {rooms,people,pointInPolygon} from '../public/koffice-layout.mjs';
+import {ROSTER} from '../src/botRoster.js';
+import {existsSync} from 'node:fs';
 const p={id:'test',dept:'K100',name:'測試資料',start_year:2026,end_year:2028,next_name:'下一期測試',next_start_year:2030,next_end_year:2032,note:''};
 test('台北跨年',()=>assert.equal(taipeiYears(new Date('2026-12-31T16:30:00Z')).thisYear,2027));
 test('時間軸現期／斷層／下一期／未知',()=>{const a=deptTimeline([p],'K100');assert.equal(a[0].kind,'current');assert.equal(a[3].kind,'gap');assert.equal(a[4].kind,'next');assert.equal(deptTimeline([],'K200')[0].kind,'unknown');});
@@ -69,4 +71,16 @@ test('狀態文字不再寫死「待命」：沒資料、有資料各自不同',
 test('kPeopleView 只讀：不改傳入的 state 與名冊',()=>{
   const st={decisions:[{id:'d',status:'open',owner_bot:'cw'}],buildings:[{id:'p',owner_bot:'cw',stage:'running'}]};const s0=JSON.stringify(st),p0=JSON.stringify(people);
   kPeopleView(st,people);assert.equal(JSON.stringify(st),s0);assert.equal(JSON.stringify(people),p0);
+});
+
+// ---- 全站一致：地圖小人直接用各角色的頭像（同一份 public/avatars 素材，與 AI 軍團卡、Life 島 3D 造型一致）----
+test('地圖小人用名冊同一個角色的頭像檔，不另畫',()=>{
+  for(const p of people){
+    const r=ROSTER.find(x=>x.id===p.avatar);
+    assert.ok(r,p.key+' 的 avatar（'+p.avatar+'）要是名冊裡的角色 id');
+    assert.equal(r.agent,p.key,p.key+' 對到名冊同一位');
+    assert.ok(existsSync(new URL('../public/avatars/'+p.avatar+'.png',import.meta.url)),p.avatar+'.png 存在');
+  }
+  assert.equal(new Set(people.map(p=>p.avatar)).size,5,'五人頭像各不相同');
+  for(const id of ['cw','tiffany','frank','terry'])assert.equal(ROSTER.find(r=>r.id===id).kind,id,id+' 的 Life 島 3D 造型 kind 與頭像同名');
 });
