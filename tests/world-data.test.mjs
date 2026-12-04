@@ -203,11 +203,11 @@ test('K 組掛在 950157 底下，各自計數，選核心不混進成員卡', (
     assert.equal(person.persona, null)
     assert.equal(person.source, null)
     assert.equal(person.board, null)
-    assert.equal(person.kind, 'p950157')
+    assert.equal(person.kind, id)   // 第二批 6：四人各有自己的造型，不再借 950157
     assert.equal(HELPERS.includes(person), false)
     assert.equal(LIVE_FIGS.has(id), false)
     assert.equal(canonicalOwnerBot(id), id)
-    assert.equal(fig.kind, 'p950157')
+    assert.equal(fig.kind, id)
     assert.equal(fig.staticInfo, true)
     assert.deepEqual(figureHome(fig), buildingWorld('biz', 'hq'))
     const live = new Proxy({}, { get() { throw new Error(`${id} must not read live data`) } })
