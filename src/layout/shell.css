@@ -1,0 +1,22 @@
+/* 主殼（側欄、殼層、收合鈕）：風格 A。只用 hy-ui 的 token，不再用 Tailwind 的 slate／blue。 */
+@import '../../public/hy-ui/hy-ui.css';
+:root { --hy-side-w: 216px; }
+.app-shell { background: var(--hy-bg); color: var(--hy-ink); }
+.hy-side { position: fixed; top: 0; left: 0; bottom: 0; width: var(--hy-side-w); z-index: 40; display: none; flex-direction: column; gap: 2px;
+  padding: 16px 8px; overflow-y: auto; background: var(--hy-surface); border-right: 1px solid var(--hy-line); transition: transform .2s; }
+@media (min-width: 768px) { .hy-side { display: flex; } }
+.hy-side.is-collapsed { transform: translateX(-100%); }
+.hy-side-title { padding: 0 12px 12px; font-size: var(--hy-fs-card); font-weight: 700; color: var(--hy-ink); letter-spacing: .02em; }
+.hy-side-group { margin: 16px 0 4px; padding: 0 12px; font-size: var(--hy-fs-tiny); font-weight: 600; color: var(--hy-dim); letter-spacing: .06em; }
+.hy-side-group:first-of-type { margin-top: 0; }
+.hy-side nav { display: flex; flex-direction: column; gap: 2px; }
+.hy-nav { display: flex; align-items: center; gap: 10px; min-height: var(--hy-tap); padding: 0 12px; border-radius: var(--hy-r-sm);
+  font-size: var(--hy-fs-body); color: var(--hy-muted); text-decoration: none; border-left: 3px solid transparent; transition: background .15s, color .15s; }
+.hy-nav:hover { background: var(--hy-wait-bg); color: var(--hy-ink); }
+.hy-nav.is-active { background: var(--hy-ai-bg); color: var(--hy-brand); font-weight: 600; border-left-color: var(--hy-brand); }
+.hy-nav:focus-visible { outline: 2px solid var(--hy-brand); outline-offset: 1px; }
+.hy-side-toggle { position: fixed; top: 50%; transform: translateY(-50%); z-index: 40; display: none; align-items: center; justify-content: center;
+  width: 20px; height: 56px; background: var(--hy-surface); border: 1px solid var(--hy-line); border-left: 0; border-radius: 0 var(--hy-r-sm) var(--hy-r-sm) 0;
+  color: var(--hy-muted); cursor: pointer; transition: left .2s; }
+.hy-side-toggle:hover { color: var(--hy-ink); }
+@media (min-width: 768px) { .hy-side-toggle { display: flex; } .app-main { margin-left: var(--hy-side-w); transition: margin-left .2s; } .app-main.is-collapsed { margin-left: 0; } }

@@ -7,7 +7,6 @@ import Home from './pages/Home'
 import AIArmy from './pages/AIArmy'
 import BotOffice from './pages/BotOffice'
 import LineHY from './pages/LineHY'
-import LineXiaoyin from './pages/LineXiaoyin'
 import Line950157 from './pages/Line950157'
 import LineFamily from './pages/LineFamily'
 import LineSam from './pages/LineSam'
@@ -53,7 +52,7 @@ function AppRoutes() {
         <Route path="research" element={<Navigate to="/ai-work-v5" replace />} />
         <Route path="dispatch" element={<Navigate to="/ai-work-v5" replace />} />
         <Route path="line/hy" element={<LineHY />} />
-        <Route path="line/xiaoyin" element={<LineXiaoyin />} />
+        <Route path="line/xiaoyin" element={<Navigate to="/line/family" replace />} />   {/* 小因只有一個正式入口 */}
         <Route path="line/950157" element={<Line950157 />} />
         <Route path="line/family" element={<LineFamily />} />
         <Route path="line/sam" element={<LineSam />} />

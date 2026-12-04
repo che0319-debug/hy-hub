@@ -53,7 +53,6 @@ function Card({ h, d, loaded, open, onToggle }) {
             <dt>完成</dt><dd>{dash(o?.done)}</dd>
             <dt>全部專案</dt><dd>{dash(o?.total)}</dd>
             <dt>待辦</dt><dd>{t ? <>逾期 {t.overdue > 0 ? <span className="hy-pill" data-s="bad">{t.overdue}</span> : 0}・今日 {t.today}</> : '—'}</dd>
-            <dt>要詢問你的事</dt><dd><span className="hy-pill" data-s="wait">待建立</span></dd>
             <dt>長期記憶</dt><dd><Fresh iso={d?.memory?.memory_last} confirmedBy={d?.memory?.memory_last_confirmed_by} /></dd>
             <dt>短期記憶</dt><dd><Fresh iso={d?.memory?.short_term_last} /></dd>
           </dl>
