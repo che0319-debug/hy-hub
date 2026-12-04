@@ -17,19 +17,20 @@
   --brand-name: '950157';
   --brand-sub: '950157 工作分身';
 
-  --bg: #f0f2f5;
-  --col-bg: #e4e6ea;
-  --card-bg: #ffffff;
-  --border: #d8dce4;
-  --text: #172b4d;
-  --text-muted: #5e6c84;
-  --text-dim: #97a0af;
+  /* 骨架與文字改接風格 A token（見 hy-ui.css）；Bot 代表色仍走 --brand-color／--hy-brand */
+  --bg: var(--hy-bg);
+  --col-bg: var(--hy-sunken);
+  --card-bg: var(--hy-surface);
+  --border: var(--hy-line);
+  --text: var(--hy-ink);
+  --text-muted: var(--hy-muted);
+  --text-dim: var(--hy-dim);
   --blue: #0052cc;
   --blue-light: #deebff;
   --green: #006644;
   --orange: #974f0c;
   --red: #de350b;
-  --header-bg: #0a1628;
+  --header-bg: var(--hy-header);
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
   --shadow-md: 0 4px 12px rgba(0,0,0,0.12);
   --shadow-lg: 0 8px 32px rgba(0,0,0,0.18);
@@ -330,7 +331,7 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
 .due-date { font-size:11px; color:var(--text-muted); white-space:nowrap; }
 .weekly-loading { text-align:center; padding:48px; color:var(--text-muted); font-size:14px; }
 .section-card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius); padding:20px 22px; margin-bottom:16px; box-shadow:var(--shadow-sm); }
-.section-title { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; color:var(--text); margin-bottom:16px; padding-bottom:11px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
+.section-title { font-family:'Noto Sans TC',sans-serif; font-size:var(--hy-fs-card,17px); font-weight:700; color:var(--text); margin-bottom:16px; padding-bottom:11px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
 
 ::-webkit-scrollbar { width:5px; height:5px; }
 ::-webkit-scrollbar-track { background:transparent; }

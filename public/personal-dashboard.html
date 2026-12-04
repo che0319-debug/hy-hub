@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-TW" data-bot="personal">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>HY 個人控制中心</title>
+<link rel="stylesheet" href="hy-ui/hy-ui.css">
+<link rel="stylesheet" href="hy-ui/hy-toc.css">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <style>
@@ -13,19 +15,20 @@
   --brand-name: 'HY';
   --brand-sub: 'HY 領域';
 
-  --bg: #f0f2f5;
-  --col-bg: #e4e6ea;
-  --card-bg: #ffffff;
-  --border: #d8dce4;
-  --text: #172b4d;
-  --text-muted: #5e6c84;
-  --text-dim: #97a0af;
+  /* 骨架與文字改接風格 A token（見 hy-ui.css）；Bot 代表色仍走 --brand-color／--hy-brand */
+  --bg: var(--hy-bg);
+  --col-bg: var(--hy-sunken);
+  --card-bg: var(--hy-surface);
+  --border: var(--hy-line);
+  --text: var(--hy-ink);
+  --text-muted: var(--hy-muted);
+  --text-dim: var(--hy-dim);
   --blue: #0052cc;
   --blue-light: #deebff;
   --green: #006644;
   --orange: #974f0c;
   --red: #de350b;
-  --header-bg: #0a1628;
+  --header-bg: var(--hy-header);
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.08);
   --shadow-md: 0 4px 12px rgba(0,0,0,0.12);
   --shadow-lg: 0 8px 32px rgba(0,0,0,0.18);
@@ -251,7 +254,7 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
 /* ══════════════ GOAL TABS ══════════════ */
 .content-wrap { padding:20px 24px 48px; max-width:860px; }
 .section-card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius); padding:20px 22px; margin-bottom:16px; box-shadow:var(--shadow-sm); }
-.section-title { font-family:'Syne',sans-serif; font-size:14px; font-weight:700; color:var(--text); margin-bottom:16px; padding-bottom:11px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
+.section-title { font-family:'Noto Sans TC',sans-serif; font-size:var(--hy-fs-card,17px); font-weight:700; color:var(--text); margin-bottom:16px; padding-bottom:11px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; }
 .goal-item { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
 .goal-check { width:16px; height:16px; cursor:pointer; accent-color:var(--blue); flex-shrink:0; }
 .goal-label { flex:1; background:#fff; border:1.5px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; padding:6px 10px; font-family:'Noto Sans TC',sans-serif; transition:border-color .15s; }
@@ -909,4 +912,5 @@ loadData();
 
 </script>
 <script type="module" src="./hy-ui/weekly-embed-page.js"></script>
+<script src="hy-ui/hy-toc.js" defer></script>
 </body>

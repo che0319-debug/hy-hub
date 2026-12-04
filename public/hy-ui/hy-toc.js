@@ -7,7 +7,10 @@
   if (!tabs) return;
   var nav = document.createElement('nav');
   nav.className = 'hy-toc'; nav.setAttribute('aria-label', '本頁章節'); nav.hidden = true;
-  tabs.parentNode.insertBefore(nav, tabs.nextSibling);
+  // 分頁列在 header 裡時（例如 Sam 看板），目錄改放在 header 後面，位置仍是「分頁列下方」。
+  var host = tabs.closest('header');
+  if (host && host.parentNode) host.parentNode.insertBefore(nav, host.nextSibling);
+  else tabs.parentNode.insertBefore(nav, tabs.nextSibling);
   var seq = 0, timer = null;
   function visible(el) { return !!(el.offsetWidth || el.offsetHeight) && !el.closest('dialog,[hidden],.modal,.modal-overlay'); }
   function build() {

@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="hy-ui/hy-ui.css">
+<link rel="stylesheet" href="hy-ui/hy-toc.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script src="sam-business-map.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -19,19 +20,20 @@
   --brand-sub: '事業助理';
 
   /* 通用變數（保留原有） */
-  --bg: #f0f2f5;
-  --col-bg: #e4e6ea;
-  --card-bg: #ffffff;
-  --border: #d8dce4;
-  --text: #172b4d;
-  --text-muted: #5e6c84;
-  --text-dim: #97a0af;
+  /* 骨架與文字改接風格 A token（見 hy-ui.css）；Bot 代表色仍走 --brand-color／--hy-brand */
+  --bg: var(--hy-bg);
+  --col-bg: var(--hy-sunken);
+  --card-bg: var(--hy-surface);
+  --border: var(--hy-line);
+  --text: var(--hy-ink);
+  --text-muted: var(--hy-muted);
+  --text-dim: var(--hy-dim);
   --blue: #0052cc;
   --blue-light: #deebff;
   --green: #006644;
   --orange: #974f0c;
   --red: #de350b;
-  --header-bg: #0a1628;
+  --header-bg: var(--hy-header);
   --header-accent: #0052cc;
   --shadow-sm: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
   --shadow-md: 0 4px 12px rgba(0,0,0,0.12);
@@ -42,7 +44,7 @@
 }
 * { margin:0; padding:0; box-sizing:border-box; }
 body {
-  background: #f8f4ed;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--bm-sans);
   min-height: 100vh;
@@ -400,8 +402,8 @@ header .btn-blue:hover { background: #3a332b; }
 
 /* ── SHARED FORM STYLES（modal 使用） ── */
 .section-title {
-  font-family: 'Syne', sans-serif;
-  font-size: 15px;
+  font-family: 'Noto Sans TC', sans-serif;
+  font-size: var(--hy-fs-card, 17px);
   font-weight: 700;
   color: var(--text);
   margin-bottom: 16px;
@@ -2329,5 +2331,6 @@ loadData();
 </script>
 <script>window.WEEKLY_EMBED_OWNER = 'sam';</script>
 <script type="module" src="./hy-ui/weekly-embed-page.js"></script>
+<script src="hy-ui/hy-toc.js" defer></script>
 </body>
 </html>
