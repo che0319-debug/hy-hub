@@ -45,6 +45,7 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
 .logo-sub { font-size:13px; color:rgba(255,255,255,.45); font-weight:500; }
 .header-right { margin-left:auto; display:flex; align-items:center; gap:10px; }
 .last-updated { font-size:12px; color:rgba(255,255,255,.4); background:rgba(255,255,255,.06); padding:4px 10px; border-radius:20px; border:1px solid rgba(255,255,255,.08); }
+.login-hint { font-size:12px; color:#93c5fd; margin-left:8px; white-space:nowrap; }
 .btn { padding:7px 14px; border-radius:6px; font-size:13px; font-weight:500; cursor:pointer; border:none; transition:all .15s; font-family:'Noto Sans TC',sans-serif; display:inline-flex; align-items:center; gap:5px; }
 .btn-blue { background:var(--brand-color); color:#fff; }
 .btn-blue:hover { background:#2563eb; }
@@ -364,6 +365,8 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
 @media (max-width:640px) {
   header { padding:0 12px; gap:8px; }
   .logo-sub, .last-updated { display:none; }
+  .last-updated.is-alert { display:inline; max-width:42vw; overflow:hidden; text-overflow:ellipsis; }
+  .login-hint { font-size:12px; color:#93c5fd; margin-left:8px; white-space:nowrap; }
   header .btn { min-height:44px; white-space:nowrap; }
   .tabs { padding:0 8px; overflow-x:auto; }
   .tab { padding:14px 12px; white-space:nowrap; }
@@ -379,6 +382,7 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
   </div>
   <div class="header-right">
     <span class="last-updated" id="lastUpdated">載入中…</span>
+    <a class="login-hint" id="loginHint" href="./" target="_top" hidden>請先登入網站</a>
     <button class="btn btn-ghost" id="refreshBtn">↺ 重新整理</button>
     <button class="btn btn-blue" id="saveBtn">✓ 儲存</button>
   </div>
@@ -460,9 +464,45 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
 
 <script>
 var API         = 'https://hy-agent-v2.onrender.com';
-var ACCESS_TOKEN = sessionStorage.getItem('hy_life_os_access_token') || sessionStorage.getItem('hy_world_access_token') || '';
-var HEADERS     = { 'Content-Type':'application/json', 'Authorization':'Bearer '+ACCESS_TOKEN };
-var GET_HEADERS = { 'Authorization':'Bearer '+ACCESS_TOKEN, 'Cache-Control':'no-store' };
+function getAccessToken(){
+  return sessionStorage.getItem('hy_life_os_access_token') || sessionStorage.getItem('hy_world_access_token') || '';
+}
+function setAccessToken(token){
+  if (token) sessionStorage.setItem('hy_life_os_access_token', token);
+}
+function getHeaders(extra){
+  var h = { 'Cache-Control':'no-store' };
+  if (extra) Object.keys(extra).forEach(function(k){ h[k] = extra[k]; });
+  var tok = getAccessToken();
+  if (tok) h['Authorization'] = 'Bearer ' + tok;
+  return h;
+}
+function postHeaders(){
+  return getHeaders({ 'Content-Type':'application/json' });
+}
+function refreshAccessToken(){
+  return fetch(API + '/api/auth/refresh', { method:'POST', credentials:'include', cache:'no-store' })
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, data:d }; }); })
+    .then(function(res){
+      if (res.ok && res.data && res.data.accessToken){
+        setAccessToken(res.data.accessToken);
+        return true;
+      }
+      return false;
+    })
+    .catch(function(){ return false; });
+}
+function isAuthStatus(status){ return status === 401 || status === 403; }
+function httpError(status){ var e = new Error('HTTP ' + status); e.status = status; return e; }
+function setBoardStatus(text, kind){
+  var el = document.getElementById('lastUpdated');
+  if (el){
+    el.textContent = text;
+    el.classList.toggle('is-alert', kind === 'auth' || kind === 'offline');
+  }
+  var hint = document.getElementById('loginHint');
+  if (hint) hint.hidden = kind !== 'auth';
+}
 
 var progressData = [];
 var dataLoaded   = false;
@@ -558,12 +598,12 @@ function toggleDelegated(pid, cardId, event) {
   // dispatch session（獨立，失敗不影響 saveProgress）
   if (m.delegated_to_950157) {
     fetch(API + '/api/dispatch-session', {
-      method: 'POST', headers: HEADERS,
+      method: 'POST', headers: postHeaders(),
       body: JSON.stringify({ title: m.title, sourceMilestone: p.name, assignee: '950157', milestoneId: cardId, desc: m.description || '' })
     }).catch(function(e){ console.warn('[dispatch] POST failed:', e); });
   } else {
     fetch(API + '/api/dispatch-session/' + encodeURIComponent(cardId), {
-      method: 'DELETE', headers: GET_HEADERS
+      method: 'DELETE', headers: getHeaders()
     }).catch(function(e){ console.warn('[dispatch] DELETE failed:', e); });
   }
 }
@@ -843,7 +883,7 @@ function saveProgress(ctx, cb){
     if (cb) cb();
     return;
   }
-  fetch(API+'/api/950157-progress',{ method:'POST', headers:HEADERS, body:JSON.stringify({ projects:progressData }), cache:'no-store' })
+  fetch(API+'/api/950157-progress',{ method:'POST', headers:postHeaders(), body:JSON.stringify({ projects:progressData }), cache:'no-store' })
     .then(function(r){ if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
     .then(function(d){
       if (d.projects) progressData=d.projects;
@@ -864,25 +904,38 @@ function saveProgress(ctx, cb){
 
 
 function loadData(){
-  document.getElementById('lastUpdated').textContent='載入中…';
+  setBoardStatus('載入中…', 'loading');
   var sb = document.getElementById('saveBtn');
   if (sb){ sb.disabled = true; }
 
-  fetch(API+'/api/950157-progress?t='+Date.now(),{ cache:'no-store', headers:GET_HEADERS })
-    .then(function(r){ if (!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+  function getBoard(retried){
+    return fetch(API+'/api/950157-progress?t='+Date.now(),{ cache:'no-store', headers:getHeaders() })
+      .then(function(r){
+        if (isAuthStatus(r.status) && !retried){
+          return refreshAccessToken().then(function(ok){
+            if (ok) return getBoard(true);
+            throw httpError(r.status);
+          });
+        }
+        if (!r.ok) throw httpError(r.status);
+        return r.json();
+      });
+  }
+  var start = getAccessToken() ? Promise.resolve(false) : refreshAccessToken();
+  start.then(function(){ return getBoard(false); })
     .then(function(data){
       progressData = data.projects || [];
       dataLoaded = true;
       if (sb){ sb.disabled = false; sb.title = ''; }
       var lu = data.last_updated || '—';
-      document.getElementById('lastUpdated').textContent='更新：'+String(lu).slice(0,10);
+      setBoardStatus('更新：'+String(lu).slice(0,10), 'ok');
       renderProgress();
     })
     .catch(function(e){
       progressData = [];
       dataLoaded = false;
       if (sb){ sb.disabled = true; sb.title = '資料未載入，無法儲存'; }
-      document.getElementById('lastUpdated').textContent='⚠ 離線模式';
+      setBoardStatus(isAuthStatus(e && e.status) ? '⚠ 尚未登入' : '⚠ 離線', isAuthStatus(e && e.status) ? 'auth' : 'offline');
       console.error('[950157-dashboard] load:',e);
       renderProgress();
     });

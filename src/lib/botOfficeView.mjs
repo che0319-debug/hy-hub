@@ -4,6 +4,13 @@ export { isMilestoneDone }
 
 const list = value => Array.isArray(value) ? value : []
 export const officeTime = value => { const n = typeof value === 'number' ? value : Date.parse(value) / 1000; return Number.isFinite(n) && n > 0 ? n : null }
+
+// 清單右邊的時間：該專案最新一筆工作日誌，與卡片 updated_at 取較新者。
+export function projectLastActivityAt(updatedAt, logs = []) {
+  const times = [officeTime(updatedAt), ...list(logs).map(item => officeTime(item?.at))]
+  const valid = times.filter(value => value != null)
+  return valid.length ? Math.max(...valid) : null
+}
 const DONE_ROUND = new Set(['done', 'completed', 'finished', 'complete', 'closed'])
 const ACTIVE_ROUND = new Set(['running', 'ready', 'blocked', 'failed', 'waiting', 'active'])
 const textOf = value => typeof value === 'string' ? value.trim() : ''
@@ -284,7 +291,7 @@ export function officeView(project) {
  const p = project.source || {}
  const packages = list(p.packages).filter(x => x && typeof x === 'object').map(w => ({...w, dependencies:list(w.dependencies)}))
  const actions = project.allDecisions.map(d => ({action_id:d.id,project_id:project.id,title:d.title,status:d.status==='open'?'OPEN':'RESOLVED',assigned_to:'HY',created_at:officeTime(d.created_at),resolved_at:officeTime(d.answeredAt),answer:d.answer}))
- return {...p,_rawPackages:p.packages,id:project.id,title:project.title,goal:p.goal || '',owner_bot:project.ownerBot,stage:project.stage,displayStage:project.displayStage || project.stage,blockedOnUser:project.blockedOnUser === true,blockedMilestones:Array.isArray(project.blockedMilestones)?project.blockedMilestones:[],stageTone:project.displayTone || project.tone,status:project.stage==='done'?'completed':project.pending?'confirmation':project.active?'ai_running':'ai_pending',phase:p.phase || project.displayLabel || project.stageLabel,activity:{label:project.displayLabel || project.stageLabel},packages,actions,plan:p.plan || null,plan_revision:p.plan_revision,plan_state:p.plan_state,started_at:officeTime(p.started_at || p.opened_at),updated_at:officeTime(p.updated_at),notes:[],suggestions:[],files:list(p.files),team:project.team,quality:p.quality || {},report:p.report || {},system_blockers:list(p.system_blockers)}
+ return {...p,_rawPackages:p.packages,id:project.id,title:project.title,goal:p.goal || '',owner_bot:project.ownerBot,stage:project.stage,displayStage:project.displayStage || project.stage,blockedOnUser:project.blockedOnUser === true,blockedMilestones:Array.isArray(project.blockedMilestones)?project.blockedMilestones:[],stageTone:project.displayTone || project.tone,status:project.stage==='done'?'completed':project.pending?'confirmation':project.active?'ai_running':'ai_pending',phase:p.phase || project.displayLabel || project.stageLabel,activity:{label:project.displayLabel || project.stageLabel},packages,actions,plan:p.plan || null,plan_revision:p.plan_revision,plan_state:p.plan_state,started_at:officeTime(p.started_at || p.opened_at),updated_at:officeTime(p.updated_at),last_activity_at:projectLastActivityAt(p.updated_at, project.logs),notes:[],suggestions:[],files:list(p.files),team:project.team,quality:p.quality || {},report:p.report || {},system_blockers:list(p.system_blockers)}
 }
 export function officeEvents(project) {
  const p=project.source || {}, events=[]

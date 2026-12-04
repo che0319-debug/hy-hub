@@ -1,4 +1,4 @@
-// 技術雷達分頁：掃描只掃已採用的關鍵字。正式頁可由該軸負責 Bot 或 HY 逐組採用／取消採用。週二例行尚未建立。
+// 技術雷達分頁：掃描只掃已採用的關鍵字。正式頁可由該軸負責 Bot 或 HY 逐組採用／取消採用。每週二 10:00 例行掃描。
 const PROD_API = 'https://hy-agent-v2.onrender.com/api/radar/feed';
 
 function radarApiUrl() {
@@ -329,7 +329,7 @@ function renderAxis(ax, data, flt) {
       <div class="radar-flex radar-ml">
         <span class="radar-chip radar-t-green">${esc(ax.scan_display || '每週二 10:00')}</span>
         <span class="radar-muted radar-small">${last}${next ? '・' + next : ''}</span>
-        <button class="radar-btn" type="button" disabled title="階段 3 才開放；週二例行等分頁上線再建">手動掃描這條主軸</button>
+        <button class="radar-btn" type="button" disabled title="階段 3 才開放；每週二 10:00 例行掃描">手動掃描這條主軸</button>
       </div>
     </div>
     <div class="radar-kw radar-flex">${kwHtml}</div>
@@ -358,13 +358,13 @@ function renderAll(data, flt) {
         <span class="radar-totals">新知 ${c.news || 0}　方向訊號 ${c.radar || 0}　警示 ${c.alerts || 0}　截止日 ${c.deadlines || 0}</span>
       </div>
     </div>
-    <p class="radar-note">${esc(data.schedule_note || '')} 週二例行等這一階段做好再建立。手動掃描全部主軸先不開放。</p>
+    <p class="radar-note">${esc(data.schedule_note || '')} 每週二 10:00 例行掃描。手動掃描全部主軸先不開放。</p>
     <section class="radar-card">
       <div class="radar-card-h">
         <h2 class="radar-sec">技術雷達</h2>
         <div class="radar-flex radar-ml">
           <span class="radar-chip radar-t-green">自動：每週二 10:00 掃描四條主軸</span>
-          <button class="radar-btn" type="button" disabled title="階段 3 才開放；週二例行等分頁上線再建">手動掃描全部主軸</button>
+          <button class="radar-btn" type="button" disabled title="階段 3 才開放；每週二 10:00 例行掃描">手動掃描全部主軸</button>
         </div>
       </div>
       <div class="radar-filters">
