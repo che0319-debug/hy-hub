@@ -34,7 +34,7 @@ export const ROSTER = [
     agent: 'english', persona: null, source: null, board: null, staticInfo: true, parent: 'hy',
     intro: '英文小老師，在隱地島人生修練館附近。' },
   // K 組跟 950157 同一座科研島總部，不另開島。Office 身分與名冊 id 相同。
-  // 四人各有自己的 3D kind 與頭像（第二批）：CW 青綠方塊、Tiffany 紫三角、Frank 咖啡菱形、Terry 天藍八角。不進待辦或記憶。
+  // 四人各有自己的 3D kind 與頭像（第二批，依 Grok Bot 側邊欄頭像）：CW 藍色傾斜圓角方、Tiffany 藍色橫橢圓軟糖、Frank 藍色小山形軟糖、Terry 藍色七角星（顏色同 950157 的藍）。不進待辦或記憶。
   { id: 'cw', group: 'kteam', name: 'CW', role: 'K100 電子皮膚 Leader Bot', post: 'K100 電子皮膚 Leader Bot', island: 'biz', zone: 'hq', kind: 'cw',
     agent: 'cw', persona: null, source: null, board: null, staticInfo: true, parent: 'p950157',
     intro: 'K100 電子皮膚 Leader Bot' },

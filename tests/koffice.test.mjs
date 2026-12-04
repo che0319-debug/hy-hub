@@ -42,7 +42,7 @@ test('座標落在房間 polygon 內，同房兩人不重疊（含會議室座�
   for(const p of people)assert.ok(pointInPolygon(p.meetingSeat.x,p.meetingSeat.y,roomOf('meeting').polygon),p.key+' 的會議室座位在會議室內');
   const seats=people.map(p=>p.meetingSeat);for(let i=0;i<seats.length;i++)for(let j=i+1;j<seats.length;j++)assert.ok(Math.hypot(seats[i].x-seats[j].x,seats[i].y-seats[j].y)>=3,'會議室座位不重疊');
 });
-test('五人的身體色與頭像各自不同',()=>assert.equal(new Set(people.map(p=>p.body)).size,5));
+test('五人的顏色同一個藍（依 Grok Bot 側邊欄頭像），造型靠各自的頭像分辨',()=>{assert.deepEqual([...new Set(people.map(p=>p.body))],['#2d85f7']);assert.equal(new Set(people.map(p=>p.avatar)).size,5);});
 test('Tiffany 有 open 決策 → you、改站會議室；其他人不變',()=>{
   const view=kPeopleView({decisions:[{id:'d1',status:'open',owner_bot:'tiffany',project:'p-1'}],buildings:[]},people);
   const t=view.find(p=>p.key==='tiffany');assert.equal(t.status,'you');assert.equal(t.room,'meeting');assert.equal(t.statusLabel,'待你確認');

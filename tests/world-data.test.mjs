@@ -6,7 +6,7 @@ import { mapOffice, officeTeam } from '../src/botOfficeData.js'
 import { readFileSync } from 'node:fs'
 import { FIGURES, FAMILY_ISLAND, buildingWorld, figureHome, figureFront, islandBotCard } from '../src/life-island/data.js'
 import { BOT_COLORS, WADE_LOOK, LEADER_BADGE_COLOR, makeBot } from '../src/life-island/bots.js'
-import { MeshBasicMaterial } from 'three'
+import { MeshBasicMaterial, Box3 } from 'three'
 
 const office = mapOffice({
   updated: '2026-10-25T08:00:00+08:00',
@@ -476,4 +476,19 @@ test('deriveAtlas：系統健康清單；有異常就是紅、全部正常是待
   // 紅色提醒標與卡片共用同一份項目
   const a = attn({ status: 'bad', attention: failed.attention }, now)
   assert.equal(a.level, 'bad'); assert.equal(a.items, failed.attention)
+})
+
+test('K 組四人的外型與顏色依 Grok Bot 側邊欄頭像：同一個藍、輪廓各自不同、都做得出 3D', () => {
+  const mat = new MeshBasicMaterial()
+  const sizes = {}
+  for (const id of ['cw', 'tiffany', 'frank', 'terry']) {
+    assert.equal(BOT_COLORS[id], BOT_COLORS.p950157, id + ' 跟 950157 同一個藍')
+    const bot = makeBot(id, mat, null, 'wait')
+    assert.equal(bot.kind, id)
+    const box = new Box3().setFromObject(bot.mesh)
+    sizes[id] = [box.max.x - box.min.x, box.max.y - box.min.y].map(v => Math.round(v * 1000) / 1000).join('x')
+    bot.root.traverse(o => { if (o.geometry) o.geometry.dispose() })
+  }
+  assert.equal(new Set(Object.values(sizes)).size, 4, '四個輪廓的外框各不相同：' + JSON.stringify(sizes))
+  mat.dispose()
 })
