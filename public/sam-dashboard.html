@@ -91,6 +91,8 @@ header {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.login-hint { font-size: 12px; color: #1d4ed8; margin-left: 8px; white-space: nowrap; }
+
 
 /* ── BTNS ── */
 .btn {
@@ -774,6 +776,8 @@ input[type="date"] { color-scheme: light; }
   header .logo-wrap { height:52px; align-items:center; }
   header .header-right { height:52px; }
   header .last-updated { display:none; }
+  header .last-updated.is-alert { display:inline; max-width:42vw; overflow:hidden; text-overflow:ellipsis; }
+  .login-hint { font-size:12px; color:#1d4ed8; margin-left:8px; white-space:nowrap; }
   header .btn { min-height:44px; white-space:nowrap; }
   header .tabs { order:3; flex:1 0 100%; height:40px; gap:22px; padding:0 4px; border-top:1px solid rgba(74,58,36,.12); overflow-x:auto; }
   header .tab { padding:0; font-size:13.5px; min-height:40px; }
@@ -794,6 +798,7 @@ input[type="date"] { color-scheme: light; }
   </nav>
   <div class="header-right">
     <span class="last-updated" id="lastUpdated">載入中...</span>
+    <a class="login-hint" id="loginHint" href="./" target="_top" hidden>請先登入網站</a>
     <button class="btn btn-ghost" onclick="loadData()">重新整理</button>
     <button class="btn btn-blue" id="saveBtn" onclick="saveData()">儲存</button>
   </div>
@@ -958,9 +963,45 @@ input[type="date"] { color-scheme: light; }
 
 <script>
 var API = 'https://hy-agent-v2.onrender.com';
-var ACCESS_TOKEN = sessionStorage.getItem('hy_life_os_access_token') || sessionStorage.getItem('hy_world_access_token') || '';
-var HEADERS = { 'Content-Type':'application/json', 'Authorization':'Bearer '+ACCESS_TOKEN };
-var GET_HEADERS = { 'Authorization':'Bearer '+ACCESS_TOKEN, 'Cache-Control':'no-store' };
+function getAccessToken(){
+  return sessionStorage.getItem('hy_life_os_access_token') || sessionStorage.getItem('hy_world_access_token') || '';
+}
+function setAccessToken(token){
+  if (token) sessionStorage.setItem('hy_life_os_access_token', token);
+}
+function getHeaders(extra){
+  var h = { 'Cache-Control':'no-store' };
+  if (extra) Object.keys(extra).forEach(function(k){ h[k] = extra[k]; });
+  var tok = getAccessToken();
+  if (tok) h['Authorization'] = 'Bearer ' + tok;
+  return h;
+}
+function postHeaders(){
+  return getHeaders({ 'Content-Type':'application/json' });
+}
+function refreshAccessToken(){
+  return fetch(API + '/api/auth/refresh', { method:'POST', credentials:'include', cache:'no-store' })
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, data:d }; }); })
+    .then(function(res){
+      if (res.ok && res.data && res.data.accessToken){
+        setAccessToken(res.data.accessToken);
+        return true;
+      }
+      return false;
+    })
+    .catch(function(){ return false; });
+}
+function isAuthStatus(status){ return status === 401 || status === 403; }
+function httpError(status){ var e = new Error('HTTP ' + status); e.status = status; return e; }
+function setBoardStatus(text, kind){
+  var el = document.getElementById('lastUpdated');
+  if (el){
+    el.textContent = text;
+    el.classList.toggle('is-alert', kind === 'auth' || kind === 'offline');
+  }
+  var hint = document.getElementById('loginHint');
+  if (hint) hint.hidden = kind !== 'auth';
+}
 var dataLoaded = false;
 
 // ── CONSTANTS ─────────────────────────────────────
@@ -1007,7 +1048,7 @@ async function loadFuturesTab(force) {
   content.style.display = 'none';
   try {
     const url = API + '/api/futures-daily' + (force ? ('?t=' + Date.now()) : '');
-    const resp = await fetch(url, { headers: GET_HEADERS });
+    const resp = await fetch(url, { headers: getHeaders() });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const p = await resp.json();
     if (!p.ok) throw new Error(p.error || 'unknown');
@@ -1638,10 +1679,15 @@ document.addEventListener('DOMContentLoaded',bmInitControls);
 // ── DATA ─────────────────────────────────────────
 async function loadData() {
   if(mapDirty&&!confirm('事業版圖有未儲存變更。重新載入會捨棄這些變更，確定繼續？'))return;
-  document.getElementById('lastUpdated').textContent = '讀取中...';
+  setBoardStatus('讀取中...', 'loading');
   try {
-    const progressRes = await fetch(API + '/api/sam-progress?t=' + Date.now(), { headers: GET_HEADERS });
-    if (!progressRes.ok) throw new Error(`HTTP ${progressRes.status}`);
+    if (!getAccessToken()) await refreshAccessToken();
+    let progressRes = await fetch(API + '/api/sam-progress?t=' + Date.now(), { headers: getHeaders() });
+    if (isAuthStatus(progressRes.status)) {
+      const ok = await refreshAccessToken();
+      if (ok) progressRes = await fetch(API + '/api/sam-progress?t=' + Date.now(), { headers: getHeaders() });
+    }
+    if (!progressRes.ok) throw httpError(progressRes.status);
     data = await progressRes.json();
     if (!data.business_ops) data.business_ops = { businesses: [], last_updated: '' };
     bmSeeded=false; bmMap(); // 事業版圖：沒有 map_v2 就建立五家；既有圖缺新竹3C 或收入欄時補上。按右上儲存才寫回。舊 graph／board 不動
@@ -1651,12 +1697,12 @@ async function loadData() {
     document.getElementById('saveBtn').disabled = false;
     renderBoard();
     if(document.getElementById('tab-map').classList.contains('active'))renderBusinessMap();
-    document.getElementById('lastUpdated').textContent = formatHeaderStamp((data.summary && data.summary.last_updated) || (data._kanban && data._kanban.last_updated) || '');
+    setBoardStatus(formatHeaderStamp((data.summary && data.summary.last_updated) || (data._kanban && data._kanban.last_updated) || ''), 'ok');
   } catch(e) {
     dataLoaded = false;
     document.getElementById('saveBtn').disabled = true;
     showToast('⚠️ 無法載入資料：' + e.message, 'error');
-    document.getElementById('lastUpdated').textContent = '⚠ 離線模式（禁止儲存）';
+    setBoardStatus(isAuthStatus(e && e.status) ? '⚠ 尚未登入' : '⚠ 離線模式（禁止儲存）', isAuthStatus(e && e.status) ? 'auth' : 'offline');
     const ms=document.getElementById('mapSaveState');if(ms){ms.textContent='載入失敗：'+e.message+'，按右上「重新整理」再試';ms.classList.add('is-dirty')}
   }
 }
@@ -1671,7 +1717,7 @@ async function saveData() {
   try {
     const progressRes = await fetch(API + '/api/sam-progress', {
       method: 'POST',
-      headers: HEADERS,
+      headers: postHeaders(),
       body: JSON.stringify(data)
     });
     const result = await progressRes.json();
@@ -1868,12 +1914,12 @@ function toggleExecute(event, pid, cardId, checked) {
   // dispatch session（獨立，失敗不影響 saveData）
   if (checked) {
     fetch(API + '/api/dispatch-session', {
-      method: 'POST', headers: HEADERS,
+      method: 'POST', headers: postHeaders(),
       body: JSON.stringify({ title: m.title, sourceMilestone: p.name, assignee: 'Sam', milestoneId: cardId, desc: m.description || '' })
     }).catch(function(e){ console.warn('[dispatch] POST failed:', e); });
   } else {
     fetch(API + '/api/dispatch-session/' + encodeURIComponent(cardId), {
-      method: 'DELETE', headers: GET_HEADERS
+      method: 'DELETE', headers: getHeaders()
     }).catch(function(e){ console.warn('[dispatch] DELETE failed:', e); });
   }
 }
@@ -2081,7 +2127,7 @@ let strategyIncomeTarget = null; // loaded async from /api/personal-data
 async function loadStrategyIncomeTarget() {
   if (strategyIncomeTarget !== null) return strategyIncomeTarget;
   try {
-    const res = await fetch(API + '/api/personal-data', { headers: GET_HEADERS });
+    const res = await fetch(API + '/api/personal-data', { headers: getHeaders() });
     if (!res.ok) throw new Error('non-200');
     const pd = await res.json();
     const val = (pd.goals || {}).income_yearly_target;

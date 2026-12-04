@@ -164,3 +164,13 @@ test('樣式有暫不掃與將掃描標記', () => {
   assert.match(css, /\.radar-cand\.is-hold/)
   assert.match(css, /\.radar-scan-count/)
 })
+
+test('雷達分頁註解與手動掃描按鈕說明已改為每週二例行掃描，按鈕仍停用', () => {
+  const src = readFileSync(new URL('../public/radar-tab-950157.js', import.meta.url), 'utf8')
+  assert.match(src, /每週二 10:00 例行掃描/)
+  assert.doesNotMatch(src, /週二例行尚未建立/)
+  assert.doesNotMatch(src, /週二例行等分頁上線再建/)
+  assert.doesNotMatch(src, /週二例行等這一階段做好再建立/)
+  const manual = [...src.matchAll(/<button class="radar-btn" type="button" disabled title="階段 3 才開放；每週二 10:00 例行掃描">手動掃描/g)]
+  assert.equal(manual.length, 2)
+})

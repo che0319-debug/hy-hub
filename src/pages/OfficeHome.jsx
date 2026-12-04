@@ -9,7 +9,7 @@ import {matchesOwnerFilter, ownerBotChoices, ownerBotGroups} from '../life-islan
 // 「待你決定」是整份專案列表上「待你核示 N 則」的總和，不跟搜尋或篩選一起變，也不含沒掛專案的舊核示。
 const FILTERS=[['all','全部'],...PROJECT_STAGES.map(s=>[s.key,s.label])]
 const OWNER=Object.fromEntries(ownerBotChoices().map(bot=>[bot.value,bot.label]))
-const date=value=>value?new Date(value*1000).toLocaleString('zh-TW',{hour12:false}):'尚未記錄'
+const date=value=>value?new Date(value*1000).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false}):'尚未記錄'
 
 export default function OfficeHome({projects,details,inbox=[],loaded,error,creating,onReload,onCreate,onSelect,onOpenMeeting,creation,registry,title = 'Bot Office', progressOf = null, progressEmpty = '工作包詳情未讀取', hidePackageGap = false, updated = ''}){
   const [query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[bot,setBot]=useState('all')
@@ -44,7 +44,7 @@ export default function OfficeHome({projects,details,inbox=[],loaded,error,creat
         <span className="ao-project-stage">{p.phase} {p.milestone_id||''}<small>負責 {owner||'尚未指定'}</small></span>
         <span className="ao-home-progress"><span>{count?(count.label||`工作包 ${count.done}／${count.total}`):progressEmpty}</span>{count?.total>0&&<span className="ao-progress-track" data-s={count.done===count.total?'done':'ai'} aria-label={count.label||`執行工作包完成 ${count.done}／${count.total}`}><span style={{width:`${count.done/count.total*100}%`}}/></span>}</span>
         {open?<span className="ao-line-status ao-line-slot"/>:<span className="hy-pill ao-line-status" data-s={p.stageTone||(p.status==='completed'?'done':'ai')}>{activityLabel(detail || p)}</span>}
-        <small className="ao-project-time">{date(detail?.updated_at)}</small>
+        <small className="ao-project-time">{detail?.last_activity_at||detail?.updated_at?`最後活動 ${date(detail.last_activity_at||detail.updated_at)}`:"尚未記錄"}</small>
       </button>
       {open>0&&<button type="button" className="hy-pill ao-pending-pill ao-line-status" data-s="you" onClick={event=>{event.stopPropagation();openMeeting(p.id)}}>{pendingLabel(open)}</button>}
     </div>})}</div>

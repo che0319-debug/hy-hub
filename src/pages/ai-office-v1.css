@@ -48,7 +48,7 @@
 .ao-owner-group{display:inline-flex;flex-direction:column;align-items:flex-start;gap:4px}
 .ao-owner-members{display:flex;flex-wrap:wrap;gap:8px;padding-left:12px}
 .ao-home-projects{display:grid;gap:10px}
-.ao .ao-project-line{display:grid;grid-template-columns:minmax(0,1fr) 132px 168px auto 148px;align-items:center;gap:16px;text-align:left;padding:14px 18px;border:1px solid var(--hy-line);border-radius:var(--hy-r-card);background:var(--hy-surface);color:var(--hy-ink);min-width:0;cursor:pointer}
+.ao .ao-project-line{display:grid;grid-template-columns:minmax(0,1fr) 132px 168px auto 200px;align-items:center;gap:16px;text-align:left;padding:14px 18px;border:1px solid var(--hy-line);border-radius:var(--hy-r-card);background:var(--hy-surface);color:var(--hy-ink);min-width:0;cursor:pointer}
 .ao .ao-project-open{display:grid;grid-template-columns:subgrid;grid-column:1 / -1;grid-row:1;align-items:center;column-gap:16px;border:0;background:transparent;padding:0;min-height:var(--hy-tap);text-align:left;color:inherit;border-radius:0}
 .ao .ao-project-open:hover{background:transparent}
 .ao .ao-line-status{grid-column:4;grid-row:1;justify-self:start;align-self:center;position:relative;z-index:1}
@@ -62,7 +62,7 @@
 .ao-project-goal{color:var(--hy-muted);font-size:var(--hy-fs-meta);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ao-project-stage,.ao-home-progress{display:grid;gap:4px;font-size:var(--hy-fs-meta);color:var(--hy-muted)}
 .ao-progress-track{display:block;height:6px;border-radius:var(--hy-r-pill);background:var(--hy-sunken);overflow:hidden}.ao-progress-track>span{display:block;height:100%;background:var(--hy-ai)}.ao-progress-track[data-s=done]>span{background:var(--hy-done)}
-.ao-project-time{text-align:right}
+.ao-project-time{text-align:right;white-space:nowrap}
 .ao-home-empty{text-align:center;padding:32px}
 
 /* 全系統預設 AI 設定對話框：Esc 關閉、焦點鎖在對話框、手機 select 16px 避免放大 */
