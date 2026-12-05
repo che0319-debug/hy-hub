@@ -189,6 +189,21 @@ export function buildCampus(toonMat, opts = {}) {
   tryPlace('flower', Math.round(200 * density), 1.05, 0.25, true);
   tryPlace('tuft', Math.round(160 * density), 1.1, 0.2, true);
 
+  // 外框底座縮成建物足跡後，建物與步道環之間露出一圈空草地：沿建物外緣補灌木、花與草叢，內側草坪再補幾棵小樹
+  const lawnPlace = (kind, tries, scale, near, far) => {
+    for (let i = 0; i < tries; i++) {
+      const x = ring.minX + 0.6 + TR() * (rw - 1.2), z = ring.minZ + 0.6 + TR() * (rd - 1.2);
+      if (occupiedAt(x, z, 0.35)) continue;
+      if (onRing(x, z, ring)) continue;
+      if (pointInFootprint(x, z, far) && !pointInFootprint(x, z, near)) lists[kind].push({ x, y: 0, z, s: scale * (0.85 + TR() * 0.45), ry: TR() * 6 });
+    }
+  };
+  lawnPlace('bush', Math.round(420 * density), 1.0, 0.55, 3.4);
+  lawnPlace('berry', Math.round(110 * density), 1.0, 0.7, 3.6);
+  lawnPlace('flower', Math.round(520 * density), 1.05, 0.5, 5.0);
+  lawnPlace('tuft', Math.round(420 * density), 1.1, 0.5, 5.0);
+  lawnPlace('round', Math.round(140 * density), 0.85, 1.8, 5.0);
+
   root.add(instanced(trees.round, toonMat, lists.round));
   root.add(instanced(trees.bush, toonMat, lists.bush, [0x7ccb86, 0x62b56f, 0x8fd899]));
   root.add(instanced(trees.berry, toonMat, lists.berry));

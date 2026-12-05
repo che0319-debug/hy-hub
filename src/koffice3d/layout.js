@@ -30,20 +30,22 @@ export const CORRIDORS = [
   { id: 'east-spur', x: 4.6, z: -4.1, w: 2.8,        d: 5.4 },
 ];
 
+// 預設站位＝各自座位旁（依 furniture.js 的桌椅），閒置時就待在這裡，不再到走道閒晃。
 export const STANDS = {
-  '950157': { kind: 'p950157', home: 'k000',    x: -0.2, z: -4.0 },
-  tiffany:  { kind: 'tiffany',  home: 'k100',    x: -7.8, z: -1.3 },
-  cw:       { kind: 'cw',       home: 'k100',    x: -6.0, z:  2.0 },
-  frank:    { kind: 'frank',    home: 'k200',    x:  4.2, z:  4.2 },
-  terry:    { kind: 'terry',    home: 'k300',    x: 10.0, z:  4.2 },
+  '950157': { kind: 'p950157', home: 'k000',    x:  0.4, z: -3.75 },
+  tiffany:  { kind: 'tiffany',  home: 'k100',    x: -7.8, z: -2.0 },
+  cw:       { kind: 'cw',       home: 'k100',    x: -5.2, z:  3.15 },
+  frank:    { kind: 'frank',    home: 'k200',    x:  5.1, z:  3.05 },
+  terry:    { kind: 'terry',    home: 'k300',    x: 11.0, z:  5.0 },
 };
 
+// 會議室長桌座位（「待你確認」時走過來）
 export const MEETING_SEATS = {
-  '950157': { x: 7.6, z: -3.8 },
-  tiffany:  { x: 8.4, z: -5.4 },
-  cw:       { x: 9.8, z: -3.6 },
-  frank:    { x: 8.2, z: -3.2 },
-  terry:    { x: 9.6, z: -5.5 },
+  '950157': { x: 6.9, z: -4.2 },
+  tiffany:  { x: 7.9, z: -5.3 },
+  frank:    { x: 9.0, z: -5.3 },
+  cw:       { x: 7.9, z: -3.1 },
+  terry:    { x: 9.0, z: -3.1 },
 };
 
 export const BOT_KEYS = ['950157', 'tiffany', 'cw', 'frank', 'terry'];

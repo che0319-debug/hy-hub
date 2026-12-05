@@ -31,11 +31,11 @@ export function kPeopleView(state,base){
   const hyDecision=mine.filter(p=>stageOf(p)==='hy_decision').length;
   const active=mine.filter(p=>['running','review'].includes(stageOf(p))).length;
   const status=!loaded?'wait':(asks>0||hyDecision>0)?'you':active>0?'ai':'wait';
-  const inMeeting=status==='you'&&!!person.meetingSeat;
+  const inMeeting=status==='you';
   const detail=!loaded?'Office 狀態尚未讀到，先顯示預設站位'
    :status==='you'?`${asks+hyDecision} 件等你確認，先到會議室`
    :status==='ai'?`${active} 個專案進行中`
    :mine.length?'目前沒有執行中的專案':'名下還沒有專案';
-  return {...person,status,statusLabel:loaded?K_STATUS_LABEL[status]:'狀態未知',detail,room:inMeeting?'meeting':person.room,x:inMeeting?person.meetingSeat.x:person.x,y:inMeeting?person.meetingSeat.y:person.y,home:person.room};
+  return {...person,status,statusLabel:loaded?K_STATUS_LABEL[status]:'狀態未知',detail,room:inMeeting?'meeting':person.room,home:person.room};
  });
 }

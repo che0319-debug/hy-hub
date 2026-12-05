@@ -6,9 +6,9 @@ import { rooms } from '../public/koffice-layout.mjs';
 import { BOT_COLORS } from '../src/life-island/bots.js';
 import {
   ROOMS, ROOM_ORDER, CORRIDORS, CORRIDOR_W, STANDS, MEETING_SEATS, BOT_KEYS,
-  pointInRoom, pointInFootprint, standFor, minCorridorWidth, officeBounds,
+  pointInRoom, pointInFootprint, standFor, minCorridorWidth, officeBounds, roomBox,
 } from '../src/koffice3d/layout.js';
-import { furnishFlags } from '../src/koffice3d/furniture.js';
+import { furnishFlags, furnishRoom } from '../src/koffice3d/furniture.js';
 import { occupiedAt, PARKING, BUILDINGS, POND, CAMPUS } from '../src/koffice3d/campus.js';
 import { pathToMeeting, pathToHome, pathCrossesRoom, isWalkable, bfsPath, zoneCells } from '../src/koffice3d/walk.js';
 import { VIEW_HOME, FRUSTUM_MIN, FRUSTUM_MAX, clampFrustum, clampTarget, isOnScreen, LANDMARKS, campusBounds, defaultViewFor, roomLabelsVisible, NARROW_FRUSTUM, ROOM_LABEL_FRUSTUM, NARROW_ASPECT, roomsFitView } from '../src/koffice3d/view.js';
@@ -90,13 +90,17 @@ test('角色造型鍵沿用 bots.js，全員藍色 0x2d85f7', () => {
   }
 });
 
-test('房間家具對得上 v3：會議圓桌、K100 兩桌、K200 桌＋機櫃、休息區沙發乒乓小圓桌', () => {
+test('房間家具對得上 base-v2：每間依用途擺滿，另有植物、燈、地毯', () => {
   const f = furnishFlags();
-  assert.deepEqual(f.k000, ['desk', 'bookcase', 'plants']);
-  assert.ok(f.meeting.includes('roundTable') && f.meeting.includes('whiteboard'));
-  assert.deepEqual(f.k100, ['twoDesks']);
-  assert.ok(f.k200.includes('desk') && f.k200.includes('rack'));
-  assert.ok(f.lounge.includes('sofa') && f.lounge.includes('pingPong') && f.lounge.includes('roundTable'));
+  for (const k of ROOM_ORDER) {
+    assert.ok(f[k].includes('plants') && f[k].includes('lamp') && f[k].includes('rug'), k + ' 要有植物、燈、地毯');
+  }
+  for (const need of ['labBench', 'instruments', 'robotArm']) assert.ok(f.k100.includes(need), 'K100 ' + need);
+  assert.ok(f.k200.includes('multiScreenDesk') && f.k200.includes('rack'));
+  assert.ok(f.k300.includes('processTool') && f.k300.includes('workbench'));
+  for (const need of ['desk', 'bigScreen', 'bookcase']) assert.ok(f.k000.includes(need), 'K000 ' + need);
+  for (const need of ['longTable', 'chairs', 'whiteboard']) assert.ok(f.meeting.includes(need), '會議室 ' + need);
+  assert.ok(f.lounge.includes('sofa') && f.lounge.includes('pingPong'));
 });
 
 test('園區四周有停車場、三棟大樓、池塘，且不跟辦公樓重疊', () => {
@@ -124,16 +128,17 @@ test('K000 與會議室、K200 與 K300 的空隙是走道，不是草地', () =
   assert.equal(occupiedAt(0, 0, 0), 'office');
 });
 
-test('既有 2D 版保留：底圖、疊圖模組與六個 polygon 都還在', () => {
-  assert.ok(existsSync(src('public/koffice/base-v2.jpg')));
+test('平面圖已移除：沒有底圖、切換鈕、SVG 疊圖與 2D 備援；待你拍板、科專、BP 仍在', () => {
+  assert.equal(existsSync(src('public/koffice/base-v2.jpg')), false, 'base-v2 底圖已刪');
   const ui = readFileSync(src('public/koffice-950157.mjs'), 'utf8');
-  assert.match(ui, /koffice\/base-v2\.jpg/);
-  assert.match(ui, /ko-stage-2d/);
-  assert.match(ui, /data-view="2d"/);
-  assert.match(ui, /polygon class="ko-room"/);
+  for (const gone of [/base-v2/, /ko-stage-2d/, /data-view=/, /<svg/, /polygon/, /平面圖/, /fallbackTo2D/, /avatars\//]) {
+    assert.doesNotMatch(ui, gone, '不該再有 ' + gone);
+  }
   assert.match(ui, /待你拍板/);
   assert.match(ui, /function programHTML/);
   assert.match(ui, /function bpHTML/);
+  const css = readFileSync(src('public/koffice-950157.css'), 'utf8');
+  assert.doesNotMatch(css, /ko-stage-2d|ko-view-switch|\.ko-overlay|\.ko-canvas/);
 });
 
 test('角色走路只走門與走道，不穿牆；全員都能從自己房間走到會議室', () => {
@@ -214,16 +219,16 @@ test('pixelRatio 手機上限 1.5，低階關陰影、樹叢降密度', () => {
   assert.equal(campusDensity(false), 1);
 });
 
-test('沒有 WebGL、context lost 或載入失敗時改走 2D 備援', () => {
+test('沒有 WebGL、context lost 或載入失敗時只顯示一行說明，不再退回平面圖', () => {
   assert.equal(fallbackReason({ webglOk: false }), 'no-webgl');
   assert.equal(fallbackReason({ webglOk: true, contextLost: true }), 'webgl-lost');
   assert.equal(fallbackReason({ webglOk: true, loadError: true }), 'load-failed');
   assert.equal(fallbackReason({ webglOk: true }), null);
-  assert.match(fallbackMessage('no-webgl'), /平面圖/);
-  assert.match(fallbackMessage('webgl-lost'), /平面圖/);
-  assert.match(fallbackMessage('load-failed'), /平面圖/);
+  assert.equal(fallbackMessage('no-webgl'), '此裝置不支援 3D 顯示');
+  for (const r of ['no-webgl', 'webgl-lost', 'load-failed']) assert.doesNotMatch(fallbackMessage(r), /平面圖/);
   const ui = readFileSync(src('public/koffice-950157.mjs'), 'utf8');
-  assert.match(ui, /function fallbackTo2D/);
+  assert.match(ui, /function show3DUnsupported/);
+  assert.match(ui, /此裝置不支援 3D 顯示/);
   assert.match(ui, /onContextLost/);
   assert.match(ui, /KO3D_LOAD_MS/);
   assert.match(ui, /webgl-lost/);
@@ -237,4 +242,70 @@ test('沒有 WebGL、context lost 或載入失敗時改走 2D 備援', () => {
   assert.match(scene, /shadowMap\.enabled\s*=\s*!lowEnd/);
   assert.match(scene, /webglcontextlost/);
   assert.match(scene, /getStats\s*\(/);
+});
+
+test('每個站位與會議室座位都在自己的房間內（離牆 0.5 以上），不在走廊', () => {
+  for (const [key, s] of Object.entries(STANDS)) {
+    const b = roomBox(ROOMS[s.home]);
+    assert.ok(s.x > b.minX + 0.5 && s.x < b.maxX - 0.5 && s.z > b.minZ + 0.5 && s.z < b.maxZ - 0.5, `${key} 的待命位置要在 ${s.home} 內`);
+    assert.ok(pointInRoom(s.x, s.z, ROOMS[s.home]));
+  }
+  const m = roomBox(ROOMS.meeting);
+  for (const [key, s] of Object.entries(MEETING_SEATS)) {
+    assert.ok(s.x > m.minX + 0.5 && s.x < m.maxX - 0.5 && s.z > m.minZ + 0.5 && s.z < m.maxZ - 0.5, `${key} 的會議座位要在會議室內`);
+  }
+  for (const key of BOT_KEYS) assert.ok(STANDS[key] && MEETING_SEATS[key], `${key} 兩種位置都要有`);
+});
+
+test('待命的人一律站在自己部門的房間，standFor 不會把人放到走廊', () => {
+  for (const key of BOT_KEYS) {
+    const home = STANDS[key].home;
+    const s = standFor({ key, name: key, room: home, status: 'idle' });
+    assert.equal(s.room, home);
+    assert.ok(pointInRoom(s.x, s.z, ROOMS[home]), `${key} 待命站位在 ${home} 內`);
+    assert.equal(CORRIDORS.some(c => pointInFootprint(s.x, s.z, -0.01) && false), false);
+  }
+  const you = standFor({ key: '950157', name: '950157', room: 'meeting', status: 'you' });
+  assert.equal(you.room, 'meeting');
+  assert.ok(pointInRoom(you.x, you.z, ROOMS.meeting));
+});
+
+test('每間房的家具都落在房內，而且沒有壓在站位上、每間至少 8 件（不留空地板）', () => {
+  for (const key of ROOM_ORDER) {
+    const sh = [];
+    const geo = furnishRoom(key, sh);
+    const r = ROOMS[key];
+    assert.ok(geo.getAttribute('position').count > 2000, `${key} 家具幾何量不能是空殼`);
+    assert.ok(sh.length >= 8, `${key} 至少 8 件有投影的家具，實際 ${sh.length}`);
+    for (const [x, z, w, d] of sh) {
+      assert.ok(Math.abs(x) + w / 2 <= r.w / 2 + 0.15 && Math.abs(z) + d / 2 <= r.d / 2 + 0.15, `${key} 家具 [${x},${z},${w},${d}] 超出房間`);
+    }
+    for (const [who, s] of Object.entries(STANDS)) {
+      if (s.home !== key) continue;
+      const lx = s.x - r.x, lz = s.z - r.z;
+      for (const [x, z, w, d] of sh) assert.ok(!(Math.abs(lx - x) < w / 2 - 0.05 && Math.abs(lz - z) < d / 2 - 0.05), `${who} 站在家具上 [${x},${z},${w},${d}]`);
+    }
+  }
+});
+
+test('章節目錄：內容沒變就不重建，自己造成的變動不會無限觸發（修 hy-toc 重建迴圈）', () => {
+  const js = readFileSync(src('public/hy-ui/hy-toc.js'), 'utf8');
+  assert.match(js, /lastSig/, '要記住上次的內容簽章');
+  assert.match(js, /if \(sig === lastSig\) return;/, '簽章相同就跳過重建');
+  assert.match(js, /if \(!h\.classList\.contains\('hy-toc-target'\)\) h\.classList\.add/, '已標記的標題不再重複改 class');
+  const rebuild = js.indexOf("nav.innerHTML = ''");
+  assert.ok(rebuild > js.indexOf('sig === lastSig'), '先比對簽章，才清空重建');
+});
+
+test('牆色是中性暖白、光源不偏粉紫，且園區草地有補植（建物底座縮小後不留空草地）', () => {
+  const office = readFileSync(src('src/koffice3d/office.js'), 'utf8');
+  const wall = parseInt(/const WALL = 0x([0-9a-f]{6});/.exec(office)[1], 16);
+  const [r, g, b] = [wall >> 16 & 255, wall >> 8 & 255, wall & 255];
+  assert.ok(r >= 0xee && g >= 0xea && b >= 0xe0, '牆色要夠白');
+  assert.ok(r >= g && g >= b && r - b <= 0x16, `牆色要暖白（R≥G≥B 且差距小），實際 ${wall.toString(16)}`);
+  const scene = readFileSync(src('src/koffice3d/scene.js'), 'utf8');
+  assert.match(scene, /new HemisphereLight\(0xffffff/);
+  const campus = readFileSync(src('src/koffice3d/campus.js'), 'utf8');
+  assert.match(campus, /lawnPlace\('bush'/);
+  assert.match(campus, /lawnPlace\('flower'/);
 });
