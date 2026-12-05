@@ -1,5 +1,5 @@
 // 第二階段鏡頭限制：等角俯視不變，只縮放 frustum 與平移目標。
-import { officeBounds } from './layout.js';
+import { officeBounds, ROOMS, ROOM_ORDER, roomBox } from './layout.js';
 import { PARKING, BUILDINGS, POND, CAMPUS } from './campus.js';
 import { isNarrow } from './device.js';
 
@@ -8,15 +8,21 @@ export const VIEW_HOME = { az: Math.PI / 4, el: Math.PI / 4, tx: 1.2, ty: 1.15, 
 export const FRUSTUM_MIN = 6.5;
 export const FRUSTUM_MAX = 16.8;
 export const CAM_DIST = 48;
-export const NARROW_FRUSTUM = 13.2;
-export const ROOM_LABEL_FRUSTUM = 10.5;
+export const NARROW_FRUSTUM = 13.4;
+export const NARROW_TX = 2.6;
+export const NARROW_TZ = 1.6;
+/** 直式舞台寬高比；與 CSS .ko-stage-3d 在窄螢幕的 aspect-ratio 一致。 */
+export const NARROW_ASPECT = 1;
+/** 手機預設距離也要看得到房名，只有再縮得更遠才隱藏。 */
+export const ROOM_LABEL_FRUSTUM = NARROW_FRUSTUM;
 
 export function defaultViewFor(width) {
-  return { ...VIEW_HOME, frustum: isNarrow(width) ? NARROW_FRUSTUM : VIEW_HOME.frustum };
+  if (!isNarrow(width)) return { ...VIEW_HOME };
+  return { ...VIEW_HOME, tx: NARROW_TX, tz: NARROW_TZ, frustum: NARROW_FRUSTUM };
 }
 export function roomLabelsVisible(frustum, width) {
   if (!isNarrow(width)) return true;
-  return frustum <= ROOM_LABEL_FRUSTUM;
+  return frustum <= ROOM_LABEL_FRUSTUM + 1e-6;
 }
 
 export function clampFrustum(f) {
@@ -83,6 +89,23 @@ export function isOnScreen(view, aspect, x, z, y = 0) {
   const { vx, vy } = worldToView(view, x, y, z);
   const fr = view.frustum;
   return Math.abs(vx) <= fr * aspect + 0.05 && Math.abs(vy) <= fr + 0.05;
+}
+
+/** 六間房的四角（含牆高）是否都在畫面內，並留一點邊。 */
+export function roomsFitView(view, aspect, pad = 0.45, wallY = 3.15) {
+  const halfW = view.frustum * aspect - pad;
+  const halfH = view.frustum - pad;
+  if (halfW <= 0 || halfH <= 0) return false;
+  for (const key of ROOM_ORDER) {
+    const b = roomBox(ROOMS[key]);
+    for (const y of [0, wallY]) {
+      for (const [x, z] of [[b.minX, b.minZ], [b.maxX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.maxZ]]) {
+        const { vx, vy } = worldToView(view, x, y, z);
+        if (Math.abs(vx) > halfW || Math.abs(vy) > halfH) return false;
+      }
+    }
+  }
+  return true;
 }
 
 export const LANDMARKS = {

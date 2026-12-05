@@ -39,4 +39,4 @@
 .ko-3d-room:focus-visible,.ko-3d-room.is-sel{outline:2px solid var(--hy-brand);outline-offset:2px}
 .ko-stage[hidden],.ko-stage-3d[hidden]{display:none}
 .ko-3d-note{font-size:var(--hy-fs-tiny);color:var(--hy-muted);margin:0 0 8px}
-@media(max-width:639px){.ko-stage-3d{width:calc(100% + 16px);margin:0 -8px;border-radius:0;aspect-ratio:4/5}.ko-3d-tag,.ko-3d-room{font-size:10px;padding:1px 5px;line-height:15px}}
+@media(max-width:639px){.ko-stage-3d{width:calc(100% + 16px);margin:0 -8px;border-radius:0;aspect-ratio:1/1}.ko-3d-tag,.ko-3d-room{font-size:10px;padding:1px 5px;line-height:15px}}

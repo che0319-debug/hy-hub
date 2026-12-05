@@ -10,7 +10,7 @@ import { buildOffice, buildFurnitureGroup, buildSigns, makeRoomFloors } from './
 import { buildCampus } from './campus.js';
 import { bfsPath, wanderTarget, pathToMeeting } from './walk.js';
 import { VIEW_HOME, clampFrustum, clampTarget, defaultViewFor, roomLabelsVisible } from './view.js';
-import { pixelRatioFor, isLowEnd, campusDensity } from './device.js';
+import { pixelRatioFor, isLowEnd, campusDensity, isNarrow } from './device.js';
 
 export function webglOk() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -314,10 +314,19 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
         if (p.visible) tagBoxes.push(labelBox(l.el, p.x, p.y));
       } else {
         let vis = p.visible && showRooms;
+        let x = p.x, y = p.y;
         if (vis) {
-          const box = labelBox(l.el, p.x, p.y);
-          if (tagBoxes.some(tb => boxesOverlap(box, tb))) vis = false;
+          const shifts = isNarrow(W) ? [[0, 0], [0, -16], [0, -28], [-18, -10], [18, -10], [0, -40]] : [[0, 0]];
+          let placed = false;
+          for (const [dx, dy] of shifts) {
+            const box = labelBox(l.el, p.x + dx, p.y + dy);
+            if (!tagBoxes.some(tb => boxesOverlap(box, tb))) {
+              x = p.x + dx; y = p.y + dy; placed = true; break;
+            }
+          }
+          if (!placed) vis = false;
         }
+        l.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
         l.el.style.visibility = 'visible';
         l.el.style.opacity = vis ? '1' : '0';
         l.el.style.pointerEvents = 'auto';
