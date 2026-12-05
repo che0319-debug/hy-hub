@@ -11,7 +11,7 @@ import {
 import { furnishFlags } from '../src/koffice3d/furniture.js';
 import { occupiedAt, PARKING, BUILDINGS, POND, CAMPUS } from '../src/koffice3d/campus.js';
 import { pathToMeeting, pathToHome, pathCrossesRoom, isWalkable, bfsPath, zoneCells } from '../src/koffice3d/walk.js';
-import { VIEW_HOME, FRUSTUM_MIN, FRUSTUM_MAX, clampFrustum, clampTarget, isOnScreen, LANDMARKS, campusBounds, defaultViewFor, roomLabelsVisible, NARROW_FRUSTUM, ROOM_LABEL_FRUSTUM } from '../src/koffice3d/view.js';
+import { VIEW_HOME, FRUSTUM_MIN, FRUSTUM_MAX, clampFrustum, clampTarget, isOnScreen, LANDMARKS, campusBounds, defaultViewFor, roomLabelsVisible, NARROW_FRUSTUM, ROOM_LABEL_FRUSTUM, NARROW_ASPECT, roomsFitView } from '../src/koffice3d/view.js';
 import { pixelRatioFor, isLowEnd, isNarrow, fallbackReason, fallbackMessage, campusDensity } from '../src/koffice3d/device.js';
 
 const root = new URL('../', import.meta.url);
@@ -188,14 +188,17 @@ test('手機預設鏡頭較遠；窄螢幕近距離才顯示房名', () => {
   assert.equal(isNarrow(390), true);
   assert.equal(isNarrow(1280), false);
   assert.equal(isNarrow(0), false);
-  assert.equal(defaultViewFor(1280).frustum, VIEW_HOME.frustum);
+  assert.deepEqual(defaultViewFor(1280), VIEW_HOME, '桌面預設鏡頭不變');
   assert.equal(defaultViewFor(390).frustum, NARROW_FRUSTUM);
   assert.ok(NARROW_FRUSTUM > VIEW_HOME.frustum, '直式預設要比桌面寬一點才看得到整棟');
   assert.ok(NARROW_FRUSTUM < FRUSTUM_MAX);
   assert.equal(roomLabelsVisible(VIEW_HOME.frustum, 1280), true);
-  assert.equal(roomLabelsVisible(NARROW_FRUSTUM, 390), false, '手機預設較遠時先隱藏房名，避免疊名人牌');
+  assert.equal(roomLabelsVisible(NARROW_FRUSTUM, 390), true, '手機預設就要看得到房名，不必再拉近');
   assert.equal(roomLabelsVisible(ROOM_LABEL_FRUSTUM, 390), true);
   assert.equal(roomLabelsVisible(9, 390), true);
+  assert.equal(roomLabelsVisible(FRUSTUM_MAX, 390), false, '縮到最遠才隱藏房名');
+  assert.equal(roomsFitView(defaultViewFor(390), NARROW_ASPECT, 0.45), true, '390 預設要完整看到六間房（含會議室）');
+  assert.equal(roomsFitView(defaultViewFor(1280), 16 / 9, 0.45), true, '桌面預設不受這次調整影響，仍要看得到整棟');
 });
 
 test('pixelRatio 手機上限 1.5，低階關陰影、樹叢降密度', () => {
