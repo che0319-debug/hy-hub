@@ -6,6 +6,7 @@
 <title>HY 個人控制中心</title>
 <link rel="stylesheet" href="hy-ui/hy-ui.css">
 <link rel="stylesheet" href="hy-ui/hy-toc.css">
+<link rel="stylesheet" href="hy-ui/finance-tab.css">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <style>
@@ -388,6 +389,7 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
 <div class="tabs">
   <div class="tab active" data-tab="progress">🎯 進度追蹤</div>
   <div class="tab" data-tab="weekly">📋 週覆盤</div>
+  <div class="tab" data-tab="finance">💰 個人理財</div>
 </div>
 
 <!-- 進度追蹤 -->
@@ -415,6 +417,11 @@ header { background:var(--header-bg); padding:0 24px; display:flex; align-items:
       </div>
     </div>
   </div>
+</div>
+
+<!-- 個人理財：資料只從後端讀寫（需登入），只有本人與 Buffett 看得到 -->
+<div class="tab-content" id="tab-finance">
+  <div class="hy fin-wrap" id="financeRoot"></div>
 </div>
 
 <!-- Milestone Modal -->
@@ -913,4 +920,6 @@ loadData();
 </script>
 <script type="module" src="./hy-ui/weekly-embed-page.js"></script>
 <script src="hy-ui/hy-toc.js" defer></script>
+<script src="hy-ui/finance-calc.js"></script>
+<script src="hy-ui/finance-tab.js"></script>
 </body>
