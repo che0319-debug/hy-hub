@@ -102,10 +102,10 @@ export function outerWallSegments() {
   for (let i = 0; i < rects.length; i++) {
     const r = rects[i];
     const sides = [
-      { wall: 'n', at: r.minZ, a0: r.minX, a1: r.maxX, abut: o => Math.abs(o.maxZ - r.minZ) < eps && overlapsRange(r.minX, r.maxX, o.minX, o.maxX, eps) },
-      { wall: 's', at: r.maxZ, a0: r.minX, a1: r.maxX, abut: o => Math.abs(o.minZ - r.maxZ) < eps && overlapsRange(r.minX, r.maxX, o.minX, o.maxX, eps) },
-      { wall: 'w', at: r.minX, a0: r.minZ, a1: r.maxZ, abut: o => Math.abs(o.maxX - r.minX) < eps && overlapsRange(r.minZ, r.maxZ, o.minZ, o.maxZ, eps) },
-      { wall: 'e', at: r.maxX, a0: r.minZ, a1: r.maxZ, abut: o => Math.abs(o.minX - r.maxX) < eps && overlapsRange(r.minZ, r.maxZ, o.minZ, o.maxZ, eps) },
+      { wall: 'n', at: r.minZ, a0: r.minX, a1: r.maxX, abut: o => o.minZ - eps <= r.minZ && o.maxZ + eps >= r.minZ && overlapsRange(r.minX, r.maxX, o.minX, o.maxX, eps) },
+      { wall: 's', at: r.maxZ, a0: r.minX, a1: r.maxX, abut: o => o.minZ - eps <= r.maxZ && o.maxZ + eps >= r.maxZ && overlapsRange(r.minX, r.maxX, o.minX, o.maxX, eps) },
+      { wall: 'w', at: r.minX, a0: r.minZ, a1: r.maxZ, abut: o => o.minX - eps <= r.minX && o.maxX + eps >= r.minX && overlapsRange(r.minZ, r.maxZ, o.minZ, o.maxZ, eps) },
+      { wall: 'e', at: r.maxX, a0: r.minZ, a1: r.maxZ, abut: o => o.minX - eps <= r.maxX && o.maxX + eps >= r.maxX && overlapsRange(r.minZ, r.maxZ, o.minZ, o.maxZ, eps) },
     ];
     for (const side of sides) {
       let ivs = [{ a: side.a0, b: side.a1 }];

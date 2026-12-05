@@ -28,8 +28,8 @@
 .ko-view-switch{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .ko-view-switch button{min-height:44px;padding:8px 14px;border:1px solid var(--hy-line);border-radius:var(--hy-r-sm);background:var(--hy-surface);color:var(--hy-ink);cursor:pointer;font:inherit}
 .ko-view-switch button[aria-pressed="true"]{background:var(--hy-brand);color:var(--hy-surface);border-color:var(--hy-brand)}
-.ko-stage-3d{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--hy-r-card);background:#6faf62}
-.ko-3d-canvas{position:absolute;inset:0}
+.ko-stage-3d{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:var(--hy-r-card);background:#6faf62;touch-action:none;overscroll-behavior:contain}
+.ko-3d-canvas{position:absolute;inset:0;touch-action:none}
 .ko-3d-canvas canvas{display:block;width:100%;height:100%}
 .ko-3d-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .ko-3d-tag,.ko-3d-room{position:absolute;left:0;top:0;white-space:nowrap;border-radius:999px;font-weight:700;pointer-events:none;will-change:transform}

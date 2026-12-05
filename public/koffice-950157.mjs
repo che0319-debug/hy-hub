@@ -38,5 +38,9 @@ document.querySelectorAll('.tabs .tab').forEach(t=>t.addEventListener('click',()
 // 頁首「✓ 儲存」屬於進度追蹤；在 K組總覽分頁時隱藏，切回其他分頁恢復。
 const headerSave=document.getElementById('saveBtn');function syncHeaderSave(){if(headerSave)headerSave.style.display=document.querySelector('.tabs .tab.active')?.dataset.tab==='koffice'?'none':'';}document.querySelectorAll('.tabs .tab').forEach(t=>t.addEventListener('click',syncHeaderSave));
 if(new URLSearchParams(location.search).get('tab')==='koffice'){tab?.click();}
+const OFFICE_POLL_MS=3*60*1000;
+async function refreshOffice(){try{office=await getJSON(`${window.API||'https://hy-agent-v2.onrender.com'}/api/office/state`);officeError=false;}catch{officeError=true;}if(root.querySelector('.ko-office'))render();}
+setInterval(()=>{if(document.visibilityState==='hidden')return;refreshOffice();},OFFICE_POLL_MS);
+
 function onKo3dReady(){if(root.querySelector('.ko-office'))applyView(viewMode);}
 if(window.__KO3D)onKo3dReady();else document.addEventListener('ko3d-ready',onKo3dReady,{once:true});

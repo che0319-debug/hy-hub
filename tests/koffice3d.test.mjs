@@ -10,6 +10,8 @@ import {
 } from '../src/koffice3d/layout.js';
 import { furnishFlags } from '../src/koffice3d/furniture.js';
 import { occupiedAt, PARKING, BUILDINGS, POND, CAMPUS } from '../src/koffice3d/campus.js';
+import { pathToMeeting, pathToHome, pathCrossesRoom, isWalkable, bfsPath, zoneCells } from '../src/koffice3d/walk.js';
+import { VIEW_HOME, FRUSTUM_MIN, FRUSTUM_MAX, clampFrustum, clampTarget, isOnScreen, LANDMARKS, campusBounds } from '../src/koffice3d/view.js';
 
 const root = new URL('../', import.meta.url);
 const src = p => fileURLToPath(new URL(p, root));
@@ -131,4 +133,52 @@ test('既有 2D 版保留：底圖、疊圖模組與六個 polygon 都還在', (
   assert.match(ui, /待你拍板/);
   assert.match(ui, /function programHTML/);
   assert.match(ui, /function bpHTML/);
+});
+
+test('角色走路只走門與走道，不穿牆；全員都能從自己房間走到會議室', () => {
+  for (const key of BOT_KEYS) {
+    const s = STANDS[key], m = MEETING_SEATS[key];
+    assert.equal(isWalkable(s.x, s.z), true, key + ' 站位可走');
+    const path = pathToMeeting(s.x, s.z, key);
+    assert.ok(path.length >= 2, key + ' 要有到會議室的路');
+    const last = path[path.length - 1];
+    assert.ok(Math.hypot(last.x - m.x, last.z - m.z) < 0.8, key + ' 路徑要抵達會議座位');
+  }
+  const fromK000 = pathToMeeting(STANDS['950157'].x, STANDS['950157'].z, '950157');
+  assert.equal(pathCrossesRoom(fromK000, 'k100'), false, 'K000 去會議室不該穿過 K100');
+  const fromTerry = pathToMeeting(STANDS.terry.x, STANDS.terry.z, 'terry');
+  assert.equal(pathCrossesRoom(fromTerry, 'k200'), true, 'K300 去會議室會經過 K200（K300 的門通往 K200）');
+  // 牆體中央不可走：K000 東牆與走道之間的實牆
+  const k000 = ROOMS.k000;
+  const wallX = k000.x + k000.w / 2, wallZ = k000.z;
+  assert.equal(isWalkable(wallX, wallZ), false, '房間實牆不可走');
+  assert.ok(zoneCells('k000').length > 20, '閒晃範圍含自己房間與走道');
+  const homePath = pathToHome(MEETING_SEATS.frank.x, MEETING_SEATS.frank.z, 'frank');
+  assert.ok(homePath.length >= 2, '從會議室可以走回家');
+});
+
+test('鏡頭縮放有上下限；最遠要看得到停車場和鄰棟，不能拖出園區', () => {
+  assert.ok(FRUSTUM_MAX > FRUSTUM_MIN);
+  assert.equal(clampFrustum(FRUSTUM_MIN - 4), FRUSTUM_MIN);
+  assert.equal(clampFrustum(FRUSTUM_MAX + 8), FRUSTUM_MAX);
+  assert.equal(clampFrustum(VIEW_HOME.frustum), VIEW_HOME.frustum);
+  const wide = { ...VIEW_HOME, frustum: FRUSTUM_MAX };
+  const aspect = 16 / 9;
+  const park = LANDMARKS.parking();
+  assert.equal(isOnScreen(wide, aspect, park.x, park.z), true, '最遠要看到停車場');
+  for (const b of LANDMARKS.buildings()) {
+    assert.equal(isOnScreen(wide, aspect, b.x, b.z), true, '最遠要看到鄰棟 ' + b.id);
+  }
+  const far = clampTarget(400, -400, VIEW_HOME.frustum);
+  const camp = campusBounds();
+  assert.ok(far.tx <= camp.maxX && far.tx >= camp.minX, '平移 X 不能拉出園區');
+  assert.ok(far.tz <= camp.maxZ && far.tz >= camp.minZ, '平移 Z 不能拉出園區');
+});
+
+test('Office 狀態會定期重抓，不改後端寫入', () => {
+  const ui = readFileSync(src('public/koffice-950157.mjs'), 'utf8');
+  assert.match(ui, /OFFICE_POLL_MS\s*=\s*3\s*\*\s*60\s*\*\s*1000/);
+  assert.match(ui, /function refreshOffice/);
+  assert.match(ui, /\/api\/office\/state/);
+  assert.doesNotMatch(ui, /method:\s*['"]PATCH['"].*office\/state|office\/state['"].*method:\s*['"]PATCH['"]/);
 });
