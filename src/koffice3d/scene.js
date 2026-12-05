@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { toon, outline } from '../life-island/mats.js';
 import { makeBot, animateBot, BOT_COLORS, STATUS_COLORS } from '../life-island/bots.js';
-import { ROOMS, ROOM_ORDER, STANDS, standFor, FLOOR_Y } from './layout.js';
+import { ROOMS, ROOM_ORDER, STANDS, standFor, FLOOR_Y, PLINTH_H, roomSignAnchor } from './layout.js';
 import { buildOffice, buildFurnitureGroup, buildSigns, makeRoomFloors } from './office.js';
 import { buildCampus, CAMPUS } from './campus.js';
 
@@ -13,6 +13,11 @@ export function webglOk() {
 }
 
 export const K_BOT_KIND = { '950157': 'p950157', cw: 'cw', tiffany: 'tiffany', frank: 'frank', terry: 'terry' };
+const RING_BY_PERSON = { '950157': 0x2d85f7, tiffany: 0x3cbf5a, cw: 0xf2a93a, frank: 0xf2a93a, terry: 0x9b6bdb };
+function ringColor(key, status) {
+  if (status && status !== 'wait') return STATUS_COLORS[status] ?? STATUS_COLORS.wait;
+  return RING_BY_PERSON[key] ?? STATUS_COLORS.wait;
+}
 
 // container: 放 canvas；labelLayer: 名牌與房間標牌的 DOM 層
 // opts: { onSelect(roomKey), onReady() }
@@ -23,7 +28,7 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   const renderer = new WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(W0, H0);
-  renderer.setClearColor(0xc5e0c8, 1);
+  renderer.setClearColor(0x6faf62, 1);
   renderer.toneMapping = NoToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
@@ -34,11 +39,11 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   container.appendChild(renderer.domElement);
 
   const scene = new Scene();
-  scene.background = new Color(0xc5e0c8);
+  scene.background = new Color(0x6faf62);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   // 等角約 45° 斜俯，鏡頭在東南側，對準辦公樓與園區中心。
-  const view = { az: Math.PI / 4, el: Math.PI / 4, tx: 0.2, ty: 0.3, tz: 3.0, frustum: 18.6 };
+  const view = { az: Math.PI / 4, el: Math.PI / 4, tx: 1.2, ty: 1.15, tz: 2.4, frustum: 11.0 };
   const tmp = new Vector3();
   function placeCamera() {
     const ce = Math.cos(view.el), dist = 48;
@@ -75,6 +80,7 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   const officeMesh = new Mesh(officeBuilt.geo, matToon);
   officeMesh.castShadow = officeMesh.receiveShadow = true;
   scene.add(officeMesh);
+  if (officeBuilt.overlays) scene.add(officeBuilt.overlays);
 
   const furniture = buildFurnitureGroup(matToon);
   scene.add(furniture);
@@ -90,12 +96,15 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   const initial = (opts.peopleView || []).map(standFor).filter(Boolean);
   for (const p of initial) {
     const bot = makeBot(p.kind, matToon, matOL, p.status || 'wait');
-    bot.root.position.set(p.x, FLOOR_Y, p.z);
-    bot.root.scale.setScalar(1.45);
+    bot.root.position.set(p.x, PLINTH_H + FLOOR_Y, p.z);
+    bot.root.scale.setScalar(2.15);
     bot.root.rotation.y = view.az;
     bot.root.userData.person = p.key;
+    const col = ringColor(p.key, p.status || 'wait');
+    bot.ring.material.color.setHex(col);
+    bot.dot.material.color.setHex(col);
     scene.add(bot.root);
-    const lp = { kind: 'bot', id: p.key, name: p.name, status: p.status, x: p.x, y: 1.05, z: p.z };
+    const lp = { kind: 'bot', id: p.key, name: p.name, status: p.status, x: p.x, y: PLINTH_H + FLOOR_Y + 1.55, z: p.z };
     bots.push({ bot, p, lp, phase: Math.random() * 4 });
   }
 
@@ -127,8 +136,8 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   }
   for (const b of bots) addLabel('bot', b.p.key, b.p.name, b.lp.x, b.lp.y, b.lp.z, { room: b.p.room, status: b.p.status });
   for (const key of ROOM_ORDER) {
-    const r = ROOMS[key];
-    addLabel('room', key, r.label, r.x, 2.15, r.z - r.d / 2 + 0.2);
+    const a = roomSignAnchor(key);
+    addLabel('room', key, ROOMS[key].label, a.x, a.y + 0.15, a.z);
   }
 
   let W = W0, H = H0, disposed = false, paused = false, raf = 0;
@@ -227,7 +236,7 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
         // 狀態環顏色隨狀態
         if (s.status && b.bot.status !== s.status) {
           b.bot.status = s.status;
-          const col = STATUS_COLORS[s.status] ?? STATUS_COLORS.wait;
+          const col = ringColor(s.key, s.status);
           b.bot.ring.material.color.setHex(col);
           b.bot.dot.material.color.setHex(col);
         }

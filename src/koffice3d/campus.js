@@ -1,22 +1,23 @@
+// 園區依 v3 圖：停車場、鄰棟、池塘緊貼辦公樓，步道環樓，樹與花叢填滿，不露淡綠地圖邊。
 import { Group, Mesh } from 'three';
 import { B, box, cyl, sph, rng, prismTri } from '../life-island/geo.js';
 import { treeGeos, instanced, lamp } from '../life-island/props.js';
-import { officeBounds, CORRIDOR_W } from './layout.js';
+import { officeBounds, pointInFootprint } from './layout.js';
 
-// 園區範圍：草地鋪滿鏡頭所見，四周不留白。
-export const CAMPUS = { minX: -18.5, maxX: 18.5, minZ: -15.5, maxZ: 20.5 };
+export const CAMPUS = { minX: -28, maxX: 28, minZ: -24, maxZ: 28 };
 
-const BRICK = 0xb85c45, BRICK_D = 0x9a4a38, ROOF = 0x8a8f96, ROOF_D = 0x6f747a;
-const PATH = 0xb5b8be, PATH_L = 0xc9ccd2, ASPHALT = 0x6d7076, LINE = 0xf4f4f4;
-const WATER = 0x4aa3d0, WATER_D = 0x2e7eaa, GRASS = 0x7cbc6e, GRASS_D = 0x6aad60;
+const BRICK = 0xb56a52, BRICK_D = 0x9a4a38, BEIGE = 0xd8cbb3, BEIGE_D = 0xc4b69a;
+const ROOF = 0x8a8f96, ROOF_D = 0x6f747a;
+const PATH = 0xb0b0aa, PATH_L = 0xc4c4be, ASPHALT = 0x8d8d8a, LINE = 0xf4f4f0;
+const WATER = 0x5aa7d0, WATER_D = 0x2e7eaa, GRASS = 0x6faf62, GRASS_D = 0x5e9b52, GRASS_L = 0x7cbc6e;
 
-export const PARKING = { x: -14.0, z: -10.2, w: 6.2, d: 4.6 };
+export const PARKING = { x: -11.2, z: -9.4, w: 6.4, d: 4.4, ry: 0.06 };
 export const BUILDINGS = [
-  { id: 'ul', x: -15.2, z: -14.2, w: 4.4, d: 2.4, floors: 4, ry: 0.08 },
-  { id: 'ur', x: 15.2, z: -12.6, w: 5.0, d: 3.5, floors: 5, ry: -0.12 },
-  { id: 'lr', x: 14.8, z: 17.6, w: 4.6, d: 3.6, floors: 4, ry: 0.18 },
+  { id: 'ul', style: 'beige', x: -13.2, z: -14.6, w: 7.4, d: 4.2, floors: 4, ry: 0.05 },
+  { id: 'ur', style: 'beige', x:  15.6, z: -10.8, w: 6.6, d: 5.6, floors: 5, ry: -0.16 },
+  { id: 'lr', style: 'brick', x:  15.4, z:  13.2, w: 6.2, d: 5.2, floors: 4, ry:  0.22 },
 ];
-export const POND = { x: -14.0, z: 16.4, rx: 3.6, rz: 2.8 };
+export const POND = { x: -12.0, z: 15.6, rx: 3.4, rz: 2.5 };
 
 function inRect(x, z, r, pad = 0) {
   return x > r.x - r.w / 2 - pad && x < r.x + r.w / 2 + pad && z > r.z - r.d / 2 - pad && z < r.z + r.d / 2 + pad;
@@ -26,11 +27,10 @@ function inEllipse(x, z, e, pad = 0) {
   return dx * dx + dz * dz < 1;
 }
 
-export function occupiedAt(x, z, pad = 1.2) {
-  const b = officeBounds();
-  if (x > b.minX - pad && x < b.maxX + pad && z > b.minZ - pad && z < b.maxZ + pad) return 'office';
+export function occupiedAt(x, z, pad = 0.7) {
+  if (pointInFootprint(x, z, pad + 0.25)) return 'office';
   if (inRect(x, z, PARKING, pad * 0.4)) return 'parking';
-  for (const bd of BUILDINGS) if (inRect(x, z, bd, pad * 0.6)) return 'building';
+  for (const bd of BUILDINGS) if (inRect(x, z, bd, pad * 0.5)) return 'building';
   if (inEllipse(x, z, POND, pad * 0.3)) return 'pond';
   return null;
 }
@@ -45,11 +45,12 @@ function car(b, x, z, ry, color) {
   });
 }
 
-function brickBuilding(b, spec) {
+function campusBuilding(b, spec) {
   const h = spec.floors * 1.15;
+  const wall = spec.style === 'beige' ? BEIGE : BRICK;
+  const roofC = spec.style === 'beige' ? 0x8a8e93 : ROOF;
   b.with({ x: spec.x, z: spec.z, ry: spec.ry }, () => {
-    b.add(box(spec.w, h, spec.d, 0.06, 2), BRICK, { y: h / 2, g: [0.88, 1.04] });
-    // 窗戶
+    b.add(box(spec.w, h, spec.d, 0.08, 2), wall, { y: h / 2, g: [0.9, 1.04] });
     const cols = 4, rows = spec.floors;
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const wx = -spec.w / 2 + 0.7 + i * ((spec.w - 1.2) / (cols - 1 || 1));
@@ -57,7 +58,7 @@ function brickBuilding(b, spec) {
       b.add(box(0.38, 0.42, 0.04, 0.01, 1), 0xcfe4f2, { x: wx, y: wy, z: spec.d / 2 + 0.01, glow: 0.3 });
       b.add(box(0.38, 0.42, 0.04, 0.01, 1), 0xcfe4f2, { x: wx, y: wy, z: -spec.d / 2 - 0.01, glow: 0.3 });
     }
-    b.add(prismTri(spec.d + 0.35, 0.85, spec.w + 0.35), ROOF, { y: h, g: [0.9, 1.05] });
+    b.add(prismTri(spec.d + 0.35, 0.85, spec.w + 0.35), roofC, { y: h, g: [0.9, 1.05] });
     b.add(cyl(0.08, 0.08, 0.5, 6), ROOF_D, { x: spec.w * 0.2, y: h + 0.9, z: 0 });
   });
 }
@@ -70,63 +71,80 @@ function bench(b, x, z, ry) {
   });
 }
 
+function pathRingOf() {
+  const ob = officeBounds();
+  const margin = 1.15, pathW = 1.35;
+  return {
+    minX: ob.minX - margin, maxX: ob.maxX + margin,
+    minZ: ob.minZ - margin, maxZ: ob.maxZ + margin,
+    pathW, margin,
+  };
+}
+
+function onRing(x, z, ring) {
+  const { minX, maxX, minZ, maxZ, pathW } = ring;
+  return (
+    (Math.abs(z - minZ) < pathW && x > minX && x < maxX) ||
+    (Math.abs(z - maxZ) < pathW && x > minX && x < maxX) ||
+    (Math.abs(x - minX) < pathW && z > minZ && z < maxZ) ||
+    (Math.abs(x - maxX) < pathW && z > minZ && z < maxZ)
+  );
+}
+
 export function buildCampus(toonMat) {
   const root = new Group();
   const ground = new B();
   const cw = CAMPUS.maxX - CAMPUS.minX, cd = CAMPUS.maxZ - CAMPUS.minZ;
   const cx = (CAMPUS.minX + CAMPUS.maxX) / 2, cz = (CAMPUS.minZ + CAMPUS.maxZ) / 2;
-  ground.add(box(cw, 0.12, cd, 0.02, 1), GRASS, { x: cx, y: -0.05, z: cz, g: [0.92, 1.02] });
-  // 草色深淺斑塊，讓大草地不單調、也不留空白
+  // 草地遠大於鏡頭，邊緣不會露出淡綠底
+  ground.add(box(90, 0.12, 90, 0.02, 1), GRASS, { x: cx, y: -0.05, z: cz, g: [0.94, 1.02] });
   const R = rng(17);
-  for (let i = 0; i < 28; i++) {
+  for (let i = 0; i < 48; i++) {
     const x = CAMPUS.minX + 2 + R() * (cw - 4), z = CAMPUS.minZ + 2 + R() * (cd - 4);
-    if (occupiedAt(x, z, 0.5) === 'office') continue;
-    ground.add(box(2.4 + R() * 2, 0.04, 2.2 + R() * 2, 0.04, 1), R() > 0.5 ? GRASS_D : 0x88c678, { x, y: 0.01, z, ry: R() * 0.8 });
+    if (occupiedAt(x, z, 0.4) === 'office') continue;
+    ground.add(box(2.4 + R() * 2, 0.04, 2.2 + R() * 2, 0.04, 1), R() > 0.5 ? GRASS_D : GRASS_L, { x, y: 0.01, z, ry: R() * 0.8 });
   }
 
-  // 環繞辦公樓的灰色步道
-  const ob = officeBounds();
-  const margin = 1.7, pathW = 1.55;
-  const ring = {
-    minX: ob.minX - margin, maxX: ob.maxX + margin,
-    minZ: ob.minZ - margin, maxZ: ob.maxZ + margin,
-  };
+  // 外圍街道
+  ground.add(box(80, 0.06, 3.2, 0.02, 1), ASPHALT, { x: 0, y: 0.02, z: -18.2 });
+  ground.add(box(80, 0.06, 3.2, 0.02, 1), ASPHALT, { x: 0, y: 0.02, z: 21.5 });
+  ground.add(box(3.2, 0.06, 50, 0.02, 1), ASPHALT, { x: -20.2, y: 0.02, z: 1 });
+  ground.add(box(3.2, 0.06, 50, 0.02, 1), ASPHALT, { x: 21.6, y: 0.02, z: 1 });
+
+  const ring = pathRingOf();
   const rw = ring.maxX - ring.minX, rd = ring.maxZ - ring.minZ;
   const rcx = (ring.minX + ring.maxX) / 2, rcz = (ring.minZ + ring.maxZ) / 2;
-  // 四邊
+  const pathW = ring.pathW;
   ground.add(box(rw + pathW, 0.06, pathW, 0.02, 1), PATH, { x: rcx, y: 0.03, z: ring.minZ, g: [0.95, 1] });
   ground.add(box(rw + pathW, 0.06, pathW, 0.02, 1), PATH, { x: rcx, y: 0.03, z: ring.maxZ, g: [0.95, 1] });
   ground.add(box(pathW, 0.06, rd, 0.02, 1), PATH, { x: ring.minX, y: 0.03, z: rcz, g: [0.95, 1] });
   ground.add(box(pathW, 0.06, rd, 0.02, 1), PATH, { x: ring.maxX, y: 0.03, z: rcz, g: [0.95, 1] });
-  // 接到停車場與池塘的小徑
-  ground.add(box(1.3, 0.06, 3.6, 0.02, 1), PATH_L, { x: -11.0, y: 0.03, z: -7.8 });
-  ground.add(box(3.6, 0.06, 1.3, 0.02, 1), PATH_L, { x: -13.0, y: 0.03, z: -10.2 });
-  ground.add(box(1.3, 0.06, 5.4, 0.02, 1), PATH_L, { x: -11.4, y: 0.03, z: 14.2 });
+  ground.add(box(1.2, 0.06, 2.8, 0.02, 1), PATH_L, { x: PARKING.x + 2.2, y: 0.03, z: PARKING.z + PARKING.d / 2 + 0.8 });
+  ground.add(box(2.4, 0.06, 1.2, 0.02, 1), PATH_L, { x: POND.x + 3.2, y: 0.03, z: POND.z - 1.6 });
 
-  // 停車場
-  ground.add(box(PARKING.w, 0.07, PARKING.d, 0.02, 1), ASPHALT, { x: PARKING.x, y: 0.03, z: PARKING.z });
+  ground.add(box(PARKING.w, 0.07, PARKING.d, 0.02, 1), ASPHALT, { x: PARKING.x, y: 0.03, z: PARKING.z, ry: PARKING.ry });
   for (let i = 0; i < 3; i++) {
-    const zx = PARKING.z - 1.7 + i * 1.7;
-    ground.add(box(PARKING.w - 0.4, 0.02, 0.05, 0, 1), LINE, { x: PARKING.x, y: 0.075, z: zx - 0.75 });
-    ground.add(box(PARKING.w - 0.4, 0.02, 0.05, 0, 1), LINE, { x: PARKING.x, y: 0.075, z: zx + 0.75 });
-    ground.add(box(0.05, 0.02, 1.5, 0, 1), LINE, { x: PARKING.x, y: 0.075, z: zx });
+    const lx = PARKING.x - PARKING.w / 2 + 1.2 + i * 1.6;
+    ground.add(box(0.05, 0.02, PARKING.d - 0.5, 0, 1), LINE, { x: lx, y: 0.075, z: PARKING.z, ry: PARKING.ry });
   }
   const cars = [0xd94a3f, 0xf4f1ea, 0x3a7ad9];
-  car(ground, PARKING.x - 1.5, PARKING.z - 1.65, 0, cars[0]);
-  car(ground, PARKING.x + 1.4, PARKING.z - 0.05, Math.PI, cars[1]);
-  car(ground, PARKING.x - 1.3, PARKING.z + 1.7, 0.05, cars[2]);
+  car(ground, PARKING.x - 1.7, PARKING.z + 0.15, PARKING.ry, cars[0]);
+  car(ground, PARKING.x + 0.05, PARKING.z - 0.2, PARKING.ry + Math.PI, cars[1]);
+  car(ground, PARKING.x + 1.7, PARKING.z + 0.2, PARKING.ry, cars[2]);
 
-  for (const bd of BUILDINGS) brickBuilding(ground, bd);
+  for (const bd of BUILDINGS) campusBuilding(ground, bd);
 
-  // 池塘
   ground.add(cyl(POND.rx, POND.rx * 0.96, 0.1, 28), WATER_D, { x: POND.x, y: -0.02, z: POND.z, s: [1, 1, POND.rz / POND.rx] });
   ground.add(cyl(POND.rx * 0.86, POND.rx * 0.86, 0.06, 24), WATER, { x: POND.x, y: 0.03, z: POND.z, s: [1, 1, POND.rz / POND.rx], glow: 0.4 });
-  // 岸邊石
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9;
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.8;
     ground.add(sph(0.18 + (i % 3) * 0.05, 6, 5), 0xc5c0b6, {
-      x: POND.x + Math.cos(a) * (POND.rx - 0.1), y: 0.08,
-      z: POND.z + Math.sin(a) * (POND.rz - 0.1), s: [1.2, 0.6, 1],
+      x: POND.x + Math.cos(a) * (POND.rx - 0.15), y: 0.08,
+      z: POND.z + Math.sin(a) * (POND.rz - 0.15), s: [1.2, 0.6, 1],
+    });
+    ground.add(cyl(0.2, 0.2, 0.04, 10), 0x4a9a48, {
+      x: POND.x + Math.cos(a + 0.3) * POND.rx * 0.4, y: 0.18,
+      z: POND.z + Math.sin(a + 0.3) * POND.rz * 0.35,
     });
   }
 
@@ -136,31 +154,39 @@ export function buildCampus(toonMat) {
   mesh.castShadow = false;
   root.add(mesh);
 
-  // 樹、灌木、花：避開建築／車位／池塘／辦公室
   const trees = treeGeos();
   const lists = { round: [], bush: [], berry: [], flower: [], tuft: [] };
   const TR = rng(29);
-  const tryPlace = (kind, tries, scale, pad) => {
+
+  const tryPlace = (kind, tries, scale, pad, preferRing) => {
     for (let i = 0; i < tries; i++) {
-      const x = CAMPUS.minX + 1.2 + TR() * (cw - 2.4);
-      const z = CAMPUS.minZ + 1.2 + TR() * (cd - 2.4);
+      let x, z;
+      if (preferRing) {
+        const t = TR();
+        const side = Math.floor(TR() * 4);
+        const out = (kind === 'round' ? 1.2 : 0.35) + TR() * (kind === 'round' ? 1.8 : 0.55);
+        if (side === 0) { x = ring.minX + t * (ring.maxX - ring.minX); z = ring.minZ + (kind === 'flower' || kind === 'bush' || kind === 'berry' ? pathW * 0.15 + out * 0.2 : -out); }
+        if (side === 1) { x = ring.minX + t * (ring.maxX - ring.minX); z = ring.maxZ + (kind === 'flower' || kind === 'bush' || kind === 'berry' ? -pathW * 0.15 - out * 0.2 : out); }
+        if (side === 2) { x = ring.minX + (kind === 'flower' || kind === 'bush' || kind === 'berry' ? pathW * 0.15 + out * 0.2 : -out); z = ring.minZ + t * (ring.maxZ - ring.minZ); }
+        if (side === 3) { x = ring.maxX + (kind === 'flower' || kind === 'bush' || kind === 'berry' ? -pathW * 0.15 - out * 0.2 : out); z = ring.minZ + t * (ring.maxZ - ring.minZ); }
+        x += (TR() - 0.5) * 0.55;
+        z += (TR() - 0.5) * 0.55;
+      } else {
+        x = CAMPUS.minX + 1.2 + TR() * (cw - 2.4);
+        z = CAMPUS.minZ + 1.2 + TR() * (cd - 2.4);
+      }
       if (occupiedAt(x, z, pad)) continue;
-      // 步道上也少放樹
-      const onRing = (
-        (Math.abs(z - ring.minZ) < pathW && x > ring.minX && x < ring.maxX) ||
-        (Math.abs(z - ring.maxZ) < pathW && x > ring.minX && x < ring.maxX) ||
-        (Math.abs(x - ring.minX) < pathW && z > ring.minZ && z < ring.maxZ) ||
-        (Math.abs(x - ring.maxX) < pathW && z > ring.minZ && z < ring.maxZ)
-      );
-      if (onRing && kind !== 'flower' && kind !== 'tuft') continue;
-      lists[kind].push({ x, y: 0, z, s: scale * (0.85 + TR() * 0.4), ry: TR() * 6 });
+      if (onRing(x, z, ring) && kind === 'round') continue;
+      lists[kind].push({ x, y: 0, z, s: scale * (0.85 + TR() * 0.45), ry: TR() * 6 });
     }
   };
-  tryPlace('round', 70, 1.15, 1.6);
-  tryPlace('bush', 55, 1.0, 0.9);
-  tryPlace('berry', 22, 1.0, 0.9);
-  tryPlace('flower', 80, 1.0, 0.4);
-  tryPlace('tuft', 90, 1.1, 0.3);
+
+  tryPlace('round', 220, 1.2, 0.9, true);
+  tryPlace('round', 90, 1.25, 1.1, false);
+  tryPlace('bush', 140, 1.05, 0.45, true);
+  tryPlace('berry', 50, 1.05, 0.45, true);
+  tryPlace('flower', 200, 1.05, 0.25, true);
+  tryPlace('tuft', 160, 1.1, 0.2, true);
 
   root.add(instanced(trees.round, toonMat, lists.round));
   root.add(instanced(trees.bush, toonMat, lists.bush, [0x7ccb86, 0x62b56f, 0x8fd899]));
@@ -168,25 +194,24 @@ export function buildCampus(toonMat) {
   root.add(instanced(trees.flower, toonMat, lists.flower));
   root.add(instanced(trees.tuft, toonMat, lists.tuft, [0x6ec07a, 0x5aaa68]));
 
-  // 路燈、長椅沿環道
   const props = new B();
   const lampPts = [
     [ring.minX, ring.minZ], [rcx, ring.minZ], [ring.maxX, ring.minZ],
     [ring.minX, rcz], [ring.maxX, rcz],
     [ring.minX, ring.maxZ], [rcx, ring.maxZ], [ring.maxX, ring.maxZ],
     [PARKING.x - 3.2, PARKING.z], [PARKING.x + 3.2, PARKING.z],
-    [POND.x + 3.6, POND.z],
+    [POND.x + 3.4, POND.z],
   ];
   for (const [x, z] of lampPts) lamp(props, x, z);
   const benchPts = [
-    [ring.minX + 3, ring.minZ + 1.1, 0],
-    [ring.maxX - 3, ring.minZ + 1.1, 0],
-    [ring.minX + 1.1, rcz + 2, Math.PI / 2],
-    [ring.maxX - 1.1, rcz - 2, -Math.PI / 2],
-    [POND.x + 2.2, POND.z - 2.6, 0.4],
-    [rcx + 2, ring.maxZ - 1.1, Math.PI],
+    [ring.minX + 3, ring.maxZ - 0.2, 0],
+    [ring.maxX - 3.5, ring.maxZ - 0.2, 0.15],
+    [ring.minX + 0.2, rcz + 2, Math.PI / 2],
+    [POND.x + 3.0, POND.z - 1.4, -0.4],
   ];
-  for (const [x, z, ry] of benchPts) bench(props, x, z, ry);
+  for (const [x, z, ry] of benchPts) {
+    if (!pointInFootprint(x, z, 0.25)) bench(props, x, z, ry);
+  }
   const pmesh = new Mesh(props.build(), toonMat);
   pmesh.castShadow = pmesh.receiveShadow = true;
   root.add(pmesh);
@@ -204,5 +229,3 @@ export function buildCampus(toonMat) {
     },
   };
 }
-
-export { CORRIDOR_W };

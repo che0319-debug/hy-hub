@@ -6,7 +6,7 @@ import { rooms } from '../public/koffice-layout.mjs';
 import { BOT_COLORS } from '../src/life-island/bots.js';
 import {
   ROOMS, ROOM_ORDER, CORRIDORS, CORRIDOR_W, STANDS, MEETING_SEATS, BOT_KEYS,
-  pointInRoom, standFor, minCorridorWidth, officeBounds,
+  pointInRoom, pointInFootprint, standFor, minCorridorWidth, officeBounds,
 } from '../src/koffice3d/layout.js';
 import { furnishFlags } from '../src/koffice3d/furniture.js';
 import { occupiedAt, PARKING, BUILDINGS, POND, CAMPUS } from '../src/koffice3d/campus.js';
@@ -110,6 +110,15 @@ test('園區四周有停車場、三棟大樓、池塘，且不跟辦公樓重�
   assert.ok(CAMPUS.minX < ob.minX && CAMPUS.maxX > ob.maxX && CAMPUS.minZ < ob.minZ && CAMPUS.maxZ > ob.maxZ);
   assert.ok(PARKING.z < ob.minZ, '停車場在左上（北）');
   assert.ok(POND.z > ob.maxZ, '池塘在左下（南）');
+});
+
+test('K000 與會議室、K200 與 K300 的空隙是走道，不是草地', () => {
+  const k000 = ROOMS.k000, meet = ROOMS.meeting, k200 = ROOMS.k200, k300 = ROOMS.k300;
+  const midEast = { x: (k000.x + k000.w / 2 + meet.x - meet.w / 2) / 2, z: k000.z };
+  assert.ok(pointInFootprint(midEast.x, midEast.z), 'K000 與會議室之間應是走道');
+  const midK = { x: (k200.x + k200.w / 2 + k300.x - k300.w / 2) / 2, z: k200.z };
+  assert.ok(pointInFootprint(midK.x, midK.z), 'K200 與 K300 之間應是室內（隔間或走道）');
+  assert.equal(occupiedAt(0, 0, 0), 'office');
 });
 
 test('既有 2D 版保留：底圖、疊圖模組與六個 polygon 都還在', () => {
