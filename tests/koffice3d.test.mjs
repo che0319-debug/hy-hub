@@ -11,7 +11,8 @@ import {
 import { furnishFlags } from '../src/koffice3d/furniture.js';
 import { occupiedAt, PARKING, BUILDINGS, POND, CAMPUS } from '../src/koffice3d/campus.js';
 import { pathToMeeting, pathToHome, pathCrossesRoom, isWalkable, bfsPath, zoneCells } from '../src/koffice3d/walk.js';
-import { VIEW_HOME, FRUSTUM_MIN, FRUSTUM_MAX, clampFrustum, clampTarget, isOnScreen, LANDMARKS, campusBounds } from '../src/koffice3d/view.js';
+import { VIEW_HOME, FRUSTUM_MIN, FRUSTUM_MAX, clampFrustum, clampTarget, isOnScreen, LANDMARKS, campusBounds, defaultViewFor, roomLabelsVisible, NARROW_FRUSTUM, ROOM_LABEL_FRUSTUM } from '../src/koffice3d/view.js';
+import { pixelRatioFor, isLowEnd, isNarrow, fallbackReason, fallbackMessage, campusDensity } from '../src/koffice3d/device.js';
 
 const root = new URL('../', import.meta.url);
 const src = p => fileURLToPath(new URL(p, root));
@@ -181,4 +182,56 @@ test('Office 狀態會定期重抓，不改後端寫入', () => {
   assert.match(ui, /function refreshOffice/);
   assert.match(ui, /\/api\/office\/state/);
   assert.doesNotMatch(ui, /method:\s*['"]PATCH['"].*office\/state|office\/state['"].*method:\s*['"]PATCH['"]/);
+});
+
+test('手機預設鏡頭較遠；窄螢幕近距離才顯示房名', () => {
+  assert.equal(isNarrow(390), true);
+  assert.equal(isNarrow(1280), false);
+  assert.equal(isNarrow(0), false);
+  assert.equal(defaultViewFor(1280).frustum, VIEW_HOME.frustum);
+  assert.equal(defaultViewFor(390).frustum, NARROW_FRUSTUM);
+  assert.ok(NARROW_FRUSTUM > VIEW_HOME.frustum, '直式預設要比桌面寬一點才看得到整棟');
+  assert.ok(NARROW_FRUSTUM < FRUSTUM_MAX);
+  assert.equal(roomLabelsVisible(VIEW_HOME.frustum, 1280), true);
+  assert.equal(roomLabelsVisible(NARROW_FRUSTUM, 390), false, '手機預設較遠時先隱藏房名，避免疊名人牌');
+  assert.equal(roomLabelsVisible(ROOM_LABEL_FRUSTUM, 390), true);
+  assert.equal(roomLabelsVisible(9, 390), true);
+});
+
+test('pixelRatio 手機上限 1.5，低階關陰影、樹叢降密度', () => {
+  assert.equal(pixelRatioFor(390, 3), 1.5);
+  assert.equal(pixelRatioFor(390, 1), 1);
+  assert.equal(pixelRatioFor(1280, 3), 2);
+  assert.equal(pixelRatioFor(1280, 1.25), 1.25);
+  assert.equal(isLowEnd({}, 390), true);
+  assert.equal(isLowEnd({ deviceMemory: 8 }, 1280), false);
+  assert.equal(isLowEnd({ deviceMemory: 2 }, 1280), true);
+  assert.equal(isLowEnd({ connection: { saveData: true } }, 1280), true);
+  assert.equal(campusDensity(true), 0.6);
+  assert.equal(campusDensity(false), 1);
+});
+
+test('沒有 WebGL、context lost 或載入失敗時改走 2D 備援', () => {
+  assert.equal(fallbackReason({ webglOk: false }), 'no-webgl');
+  assert.equal(fallbackReason({ webglOk: true, contextLost: true }), 'webgl-lost');
+  assert.equal(fallbackReason({ webglOk: true, loadError: true }), 'load-failed');
+  assert.equal(fallbackReason({ webglOk: true }), null);
+  assert.match(fallbackMessage('no-webgl'), /平面圖/);
+  assert.match(fallbackMessage('webgl-lost'), /平面圖/);
+  assert.match(fallbackMessage('load-failed'), /平面圖/);
+  const ui = readFileSync(src('public/koffice-950157.mjs'), 'utf8');
+  assert.match(ui, /function fallbackTo2D/);
+  assert.match(ui, /onContextLost/);
+  assert.match(ui, /KO3D_LOAD_MS/);
+  assert.match(ui, /webgl-lost/);
+  assert.doesNotMatch(ui, /touch-action:\s*none[\s\S]{0,40}#(koffice|page)|#koffice[^{]{0,80}touch-action:\s*none/);
+  const css = readFileSync(src('public/koffice-950157.css'), 'utf8');
+  assert.match(css, /\.ko-stage-3d\{[^{}]*touch-action:\s*none/);
+  assert.doesNotMatch(css, /body\s*\{[^{}]*touch-action:\s*none/);
+  const scene = readFileSync(src('src/koffice3d/scene.js'), 'utf8');
+  assert.match(scene, /document\.hidden/);
+  assert.match(scene, /pixelRatioFor/);
+  assert.match(scene, /shadowMap\.enabled\s*=\s*!lowEnd/);
+  assert.match(scene, /webglcontextlost/);
+  assert.match(scene, /getStats\s*\(/);
 });

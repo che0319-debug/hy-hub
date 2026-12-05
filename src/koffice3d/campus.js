@@ -91,7 +91,7 @@ function onRing(x, z, ring) {
   );
 }
 
-export function buildCampus(toonMat) {
+export function buildCampus(toonMat, opts = {}) {
   const root = new Group();
   const ground = new B();
   const cw = CAMPUS.maxX - CAMPUS.minX, cd = CAMPUS.maxZ - CAMPUS.minZ;
@@ -181,12 +181,13 @@ export function buildCampus(toonMat) {
     }
   };
 
-  tryPlace('round', 220, 1.2, 0.9, true);
-  tryPlace('round', 90, 1.25, 1.1, false);
-  tryPlace('bush', 140, 1.05, 0.45, true);
-  tryPlace('berry', 50, 1.05, 0.45, true);
-  tryPlace('flower', 200, 1.05, 0.25, true);
-  tryPlace('tuft', 160, 1.1, 0.2, true);
+  const density = Math.max(0.35, Math.min(1, opts.density ?? 1));
+  tryPlace('round', Math.round(220 * density), 1.2, 0.9, true);
+  tryPlace('round', Math.round(90 * density), 1.25, 1.1, false);
+  tryPlace('bush', Math.round(140 * density), 1.05, 0.45, true);
+  tryPlace('berry', Math.round(50 * density), 1.05, 0.45, true);
+  tryPlace('flower', Math.round(200 * density), 1.05, 0.25, true);
+  tryPlace('tuft', Math.round(160 * density), 1.1, 0.2, true);
 
   root.add(instanced(trees.round, toonMat, lists.round));
   root.add(instanced(trees.bush, toonMat, lists.bush, [0x7ccb86, 0x62b56f, 0x8fd899]));

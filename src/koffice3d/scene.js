@@ -9,7 +9,8 @@ import { ROOMS, ROOM_ORDER, STANDS, MEETING_SEATS, standFor, FLOOR_Y, PLINTH_H, 
 import { buildOffice, buildFurnitureGroup, buildSigns, makeRoomFloors } from './office.js';
 import { buildCampus } from './campus.js';
 import { bfsPath, wanderTarget, pathToMeeting } from './walk.js';
-import { VIEW_HOME, clampFrustum, clampTarget } from './view.js';
+import { VIEW_HOME, clampFrustum, clampTarget, defaultViewFor, roomLabelsVisible } from './view.js';
+import { pixelRatioFor, isLowEnd, campusDensity } from './device.js';
 
 export function webglOk() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -30,12 +31,14 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   const W0 = Math.max(16, container.clientWidth || 640);
   const H0 = Math.max(16, container.clientHeight || 360);
 
-  const renderer = new WebGLRenderer({ antialias: true, alpha: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const widthHint = container.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : W0) || W0;
+  const lowEnd = isLowEnd(typeof navigator !== 'undefined' ? navigator : undefined, widthHint);
+  const renderer = new WebGLRenderer({ antialias: !lowEnd, alpha: false, powerPreference: lowEnd ? 'low-power' : 'default' });
+  renderer.setPixelRatio(pixelRatioFor(widthHint, typeof window !== 'undefined' ? window.devicePixelRatio : 1));
   renderer.setSize(W0, H0);
   renderer.setClearColor(0x6faf62, 1);
   renderer.toneMapping = NoToneMapping;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !lowEnd;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
@@ -47,8 +50,9 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   scene.background = new Color(0x6faf62);
 
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  const view = { ...VIEW_HOME };
-  const target = { ...VIEW_HOME };
+  const homeView = defaultViewFor(widthHint);
+  const view = { ...homeView };
+  const target = { ...homeView };
   function placeCamera() {
     const ce = Math.cos(view.el), dist = 48;
     camera.position.set(
@@ -64,7 +68,7 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   scene.add(hemi);
   const sun = new DirectionalLight(0xfff4e0, 1.05);
   sun.position.set(18, 28, 14);
-  sun.castShadow = true;
+  sun.castShadow = !lowEnd;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 80;
@@ -77,7 +81,7 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   const matToon = toon();
   const matOL = outline(0.01, 0x6a4552);
 
-  const campus = buildCampus(matToon);
+  const campus = buildCampus(matToon, { density: campusDensity(lowEnd) });
   scene.add(campus.group);
 
   const officeBuilt = buildOffice();
@@ -292,11 +296,32 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
     proj.set(x, y, z).project(camera);
     return { x: (proj.x * 0.5 + 0.5) * W, y: (-proj.y * 0.5 + 0.5) * H, visible: proj.z >= -1 && proj.z <= 1 };
   }
+  function labelBox(el, x, y) {
+    const w = el.offsetWidth || 40, h = el.offsetHeight || 16;
+    return { l: x - w / 2, r: x + w / 2, t: y - h, b: y };
+  }
+  function boxesOverlap(a, b, pad = 3) {
+    return a.l < b.r + pad && a.r > b.l - pad && a.t < b.b + pad && a.b > b.t - pad;
+  }
   function placeLabels() {
+    const showRooms = roomLabelsVisible(view.frustum, W);
+    const tagBoxes = [];
     for (const l of labels) {
       const p = project(l.x, l.y, l.z);
       l.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-      l.el.style.visibility = p.visible ? 'visible' : 'hidden';
+      if (l.kind === 'bot') {
+        l.el.style.visibility = p.visible ? 'visible' : 'hidden';
+        if (p.visible) tagBoxes.push(labelBox(l.el, p.x, p.y));
+      } else {
+        let vis = p.visible && showRooms;
+        if (vis) {
+          const box = labelBox(l.el, p.x, p.y);
+          if (tagBoxes.some(tb => boxesOverlap(box, tb))) vis = false;
+        }
+        l.el.style.visibility = 'visible';
+        l.el.style.opacity = vis ? '1' : '0';
+        l.el.style.pointerEvents = 'auto';
+      }
     }
   }
 
@@ -381,11 +406,14 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
     }
   }
 
-  let last = 0;
+  let last = 0, wantPause = false;
   function loop(now) {
     if (disposed) return;
+    if (wantPause || (typeof document !== 'undefined' && document.hidden)) {
+      raf = 0;
+      return;
+    }
     raf = requestAnimationFrame(loop);
-    if (paused) return;
     const t = now * 0.001;
     const dt = Math.min(0.05, (now - (last || now)) / 1000);
     last = now;
@@ -399,6 +427,21 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
     placeLabels();
   }
   raf = requestAnimationFrame(loop);
+  const onVisibility = () => {
+    if (typeof document === 'undefined') return;
+    if (document.hidden) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    } else if (!disposed && !wantPause && !raf) {
+      last = 0;
+      raf = requestAnimationFrame(loop);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  const onContextLost = ev => {
+    ev.preventDefault();
+    opts.onContextLost?.();
+  };
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
   opts.onReady?.({ campus: campus.counts, rooms: ROOM_ORDER.slice(), colors: BOT_COLORS });
 
   const api = {
@@ -449,7 +492,31 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
         x: b.bot.root.position.x, z: b.bot.root.position.z, goal: b.goal, moving: b.moving,
       }));
     },
-    pause(v) { paused = !!v; if (!paused) last = 0; },
+    getStats() {
+      const info = renderer.info.render;
+      return {
+        calls: info.calls,
+        triangles: info.triangles,
+        points: info.points,
+        lines: info.lines,
+        pixelRatio: renderer.getPixelRatio(),
+        shadows: !!renderer.shadowMap.enabled,
+        lowEnd,
+        density: campusDensity(lowEnd),
+        drawingBuffer: { w: renderer.domElement.width, h: renderer.domElement.height },
+      };
+    },
+    pause(v) {
+      wantPause = !!v;
+      if (wantPause) {
+        paused = true;
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      } else if (!disposed) {
+        paused = false;
+        last = 0;
+        if (!raf) raf = requestAnimationFrame(loop);
+      }
+    },
     resize,
     counts: campus.counts,
     rooms: ROOM_ORDER.slice(),
@@ -460,6 +527,8 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
       cancelAnimationFrame(raf);
       ro.disconnect();
       motionQuery?.removeEventListener?.('change', onMotion);
+      document.removeEventListener('visibilitychange', onVisibility);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       stage.removeEventListener('pointerdown', onPointerDown);
       stage.removeEventListener('pointermove', onPointerMove);
       stage.removeEventListener('pointerup', onPointerUp);

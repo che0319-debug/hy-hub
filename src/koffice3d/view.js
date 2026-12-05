@@ -1,12 +1,23 @@
 // 第二階段鏡頭限制：等角俯視不變，只縮放 frustum 與平移目標。
 import { officeBounds } from './layout.js';
 import { PARKING, BUILDINGS, POND, CAMPUS } from './campus.js';
+import { isNarrow } from './device.js';
 
 export const VIEW_HOME = { az: Math.PI / 4, el: Math.PI / 4, tx: 1.2, ty: 1.15, tz: 2.4, frustum: 11.0 };
 // frustum 越小越近；最大（最遠）要看得到停車場和鄰棟。
 export const FRUSTUM_MIN = 6.5;
 export const FRUSTUM_MAX = 16.8;
 export const CAM_DIST = 48;
+export const NARROW_FRUSTUM = 13.2;
+export const ROOM_LABEL_FRUSTUM = 10.5;
+
+export function defaultViewFor(width) {
+  return { ...VIEW_HOME, frustum: isNarrow(width) ? NARROW_FRUSTUM : VIEW_HOME.frustum };
+}
+export function roomLabelsVisible(frustum, width) {
+  if (!isNarrow(width)) return true;
+  return frustum <= ROOM_LABEL_FRUSTUM;
+}
 
 export function clampFrustum(f) {
   const n = Number(f);

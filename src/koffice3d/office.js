@@ -1,7 +1,8 @@
 // 依 v3 圖：一棟連在一起的洋娃娃屋。南／東外側切低牆＋玻璃欄杆，北／西外牆高實牆，室內隔間有門。
 import {
-  Group, Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture, SRGBColorSpace,
+  Group, Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture, SRGBColorSpace, Matrix4,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { B, box, cyl, sph } from '../life-island/geo.js';
 import { furnishRoom } from './furniture.js';
 import {
@@ -102,25 +103,42 @@ function addWallSigns(overlays) {
   }
 }
 
+function placedGeo(geo, x, y, z) {
+  const g = geo.clone();
+  g.applyMatrix4(new Matrix4().makeTranslation(x, y, z));
+  return g;
+}
+
 function addGlassRails(overlays) {
+  const panes = [], caps = [];
   for (const s of outerWallSegments()) {
     if (s.wall !== 's' && s.wall !== 'e') continue;
     const len = s.b - s.a;
     if (len < 0.12) continue;
     const mid = (s.a + s.b) / 2;
     const y = PLINTH_H + CUTAWAY_H + RAIL_H / 2;
+    const x = (s.wall === 's' || s.wall === 'n') ? mid : s.at;
+    const z = (s.wall === 's' || s.wall === 'n') ? s.at : mid;
     const geo = (s.wall === 's' || s.wall === 'n')
       ? box(len - 0.08, RAIL_H, WALL_T * 0.42, 0.02, 1)
       : box(WALL_T * 0.42, RAIL_H, len - 0.08, 0.02, 1);
-    const pane = new Mesh(geo, new MeshBasicMaterial({ color: RAIL, transparent: true, opacity: 0.42 }));
-    pane.position.set(s.wall === 's' || s.wall === 'n' ? mid : s.at, y, s.wall === 's' || s.wall === 'n' ? s.at : mid);
-    overlays.add(pane);
+    panes.push(placedGeo(geo, x, y, z));
+    geo.dispose();
     const capGeo = (s.wall === 's' || s.wall === 'n')
       ? box(len - 0.04, 0.05, WALL_T * 0.5, 0.02, 1)
       : box(WALL_T * 0.5, 0.05, len - 0.04, 0.02, 1);
-    const cap = new Mesh(capGeo, new MeshBasicMaterial({ color: RAIL_POST }));
-    cap.position.set(pane.position.x, PLINTH_H + CUTAWAY_H + RAIL_H + 0.02, pane.position.z);
-    overlays.add(cap);
+    caps.push(placedGeo(capGeo, x, PLINTH_H + CUTAWAY_H + RAIL_H + 0.02, z));
+    capGeo.dispose();
+  }
+  if (panes.length) {
+    const mesh = new Mesh(mergeGeometries(panes, false), new MeshBasicMaterial({ color: RAIL, transparent: true, opacity: 0.42 }));
+    panes.forEach(g => g.dispose());
+    overlays.add(mesh);
+  }
+  if (caps.length) {
+    const mesh = new Mesh(mergeGeometries(caps, false), new MeshBasicMaterial({ color: RAIL_POST }));
+    caps.forEach(g => g.dispose());
+    overlays.add(mesh);
   }
 }
 
