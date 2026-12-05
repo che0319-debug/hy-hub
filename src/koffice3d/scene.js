@@ -1,14 +1,15 @@
 import {
   WebGLRenderer, Scene, Color, OrthographicCamera, Vector2, Vector3, Raycaster,
-  HemisphereLight, DirectionalLight, Group, Mesh, MeshBasicMaterial, NoToneMapping, PCFShadowMap,
+  HemisphereLight, DirectionalLight, AmbientLight, Group, Mesh, MeshBasicMaterial, NeutralToneMapping, PCFSoftShadowMap,
 } from 'three';
 import { toon, outline } from '../life-island/mats.js';
 import { makeBot, animateBot, BOT_COLORS, STATUS_COLORS } from '../life-island/bots.js';
 import { box } from '../life-island/geo.js';
 import { ROOMS, ROOM_ORDER, STANDS, MEETING_SEATS, standFor, FLOOR_Y, PLINTH_H, roomSignAnchor } from './layout.js';
-import { buildOffice, buildFurnitureGroup, buildSigns, makeRoomFloors } from './office.js';
+import { buildOffice, buildFurnitureGroup, buildSigns, makeRoomFloors, buildFloors } from './office.js';
+import { soft } from './mats.js';
 import { buildCampus } from './campus.js';
-import { bfsPath, wanderTarget, pathToMeeting } from './walk.js';
+import { bfsPath } from './walk.js';
 import { VIEW_HOME, clampFrustum, clampTarget, defaultViewFor, roomLabelsVisible } from './view.js';
 import { pixelRatioFor, isLowEnd, campusDensity, isNarrow } from './device.js';
 
@@ -26,6 +27,8 @@ function ringColor(key, status) {
 function floorY() { return PLINTH_H + FLOOR_Y; }
 
 const WALK_SPEED = 1.55;
+const BOT_SCALE = 2.6;
+const TAG_Y = 1.95;
 
 export function createKOfficeScene(container, labelLayer, opts = {}) {
   const W0 = Math.max(16, container.clientWidth || 640);
@@ -37,9 +40,10 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   renderer.setPixelRatio(pixelRatioFor(widthHint, typeof window !== 'undefined' ? window.devicePixelRatio : 1));
   renderer.setSize(W0, H0);
   renderer.setClearColor(0x6faf62, 1);
-  renderer.toneMapping = NoToneMapping;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = !lowEnd;
-  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.type = PCFSoftShadowMap;
   renderer.domElement.style.display = 'block';
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
@@ -64,21 +68,29 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
     camera.updateMatrixWorld();
   }
 
-  const hemi = new HemisphereLight(0xf3f6ff, 0x7a9168, 0.85);
+  // 暖色柔光：天空半球光＋低強度環境光補暗部＋一盞暖色主光投柔和陰影
+  const hemi = new HemisphereLight(0xffffff, 0xbab6b0, 1.45);
   scene.add(hemi);
-  const sun = new DirectionalLight(0xfff4e0, 1.05);
-  sun.position.set(18, 28, 14);
+  scene.add(new AmbientLight(0xffffff, 0.3));
+  const sun = new DirectionalLight(0xfff0dc, 2.0);
+  sun.position.set(14, 26, 18);
   sun.castShadow = !lowEnd;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 4;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 80;
-  sun.shadow.camera.left = -28;
-  sun.shadow.camera.right = 28;
-  sun.shadow.camera.top = 28;
-  sun.shadow.camera.bottom = -28;
+  sun.shadow.camera.left = -18;
+  sun.shadow.camera.right = 18;
+  sun.shadow.camera.top = 18;
+  sun.shadow.camera.bottom = -18;
+  sun.target.position.set(1.5, 0, 2.5);
+  scene.add(sun.target);
   scene.add(sun);
 
-  const matToon = toon();
+  const matToon = soft();
+  const matBot = toon();
   const matOL = outline(0.01, 0x6a4552);
 
   const campus = buildCampus(matToon, { density: campusDensity(lowEnd) });
@@ -89,6 +101,7 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   officeMesh.castShadow = officeMesh.receiveShadow = true;
   scene.add(officeMesh);
   if (officeBuilt.overlays) scene.add(officeBuilt.overlays);
+  scene.add(buildFloors());
 
   const furniture = buildFurnitureGroup(matToon);
   scene.add(furniture);
@@ -133,16 +146,16 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   const initial = (opts.peopleView || []).map(standFor).filter(Boolean);
   for (const p of initial) {
     const home = STANDS[p.key];
-    const bot = makeBot(p.kind, matToon, matOL, p.status || 'wait');
+    const bot = makeBot(p.kind, matBot, matOL, p.status || 'wait');
     bot.root.position.set(home.x, floorY(), home.z);
-    bot.root.scale.setScalar(2.15);
+    bot.root.scale.setScalar(BOT_SCALE);
     bot.root.rotation.y = view.az;
     bot.root.userData.person = p.key;
     const col = ringColor(p.key, p.status || 'wait');
     bot.ring.material.color.setHex(col);
     bot.dot.material.color.setHex(col);
     scene.add(bot.root);
-    const lp = { kind: 'bot', id: p.key, name: p.name, status: p.status, x: home.x, y: floorY() + 1.55, z: home.z };
+    const lp = { kind: 'bot', id: p.key, name: p.name, status: p.status, x: home.x, y: floorY() + TAG_Y, z: home.z };
     bots.push({
       bot, p, lp, phase: Math.random() * 4, rot: view.az,
       moving: false, from: null, to: null, t: 0, wait: 0.4 + Math.random() * 1.2,
@@ -306,17 +319,31 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   function placeLabels() {
     const showRooms = roomLabelsVisible(view.frustum, W);
     const tagBoxes = [];
+    // 人名牌先排：由上往下，撞到已放好的名牌就往上／左右挪，保證不重疊
+    const botLabels = labels.filter(l => l.kind === 'bot').map(l => ({ l, p: project(l.x, l.y, l.z) }));
+    botLabels.sort((a, b2) => a.p.y - b2.p.y);
+    for (const { l, p } of botLabels) {
+      if (!p.visible) { l.el.style.visibility = 'hidden'; continue; }
+      let x = p.x, y = p.y;
+      const h = (l.el.offsetHeight || 18) + 3, w = (l.el.offsetWidth || 50) + 4;
+      const tries = [[0, 0]];
+      for (let k = 1; k <= 6; k++) tries.push([0, -h * k], [w * 0.6 * k, -h * (k - 1) * 0.5], [-w * 0.6 * k, -h * (k - 1) * 0.5], [0, h * k]);
+      for (const [dx, dy] of tries) {
+        const bx = labelBox(l.el, p.x + dx, p.y + dy);
+        if (!tagBoxes.some(tb => boxesOverlap(bx, tb, 2))) { x = p.x + dx; y = p.y + dy; break; }
+      }
+      l.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      l.el.style.visibility = 'visible';
+      tagBoxes.push(labelBox(l.el, x, y));
+    }
     for (const l of labels) {
+      if (l.kind === 'bot') continue;
       const p = project(l.x, l.y, l.z);
-      l.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
-      if (l.kind === 'bot') {
-        l.el.style.visibility = p.visible ? 'visible' : 'hidden';
-        if (p.visible) tagBoxes.push(labelBox(l.el, p.x, p.y));
-      } else {
+      {
         let vis = p.visible && showRooms;
         let x = p.x, y = p.y;
         if (vis) {
-          const shifts = isNarrow(W) ? [[0, 0], [0, -16], [0, -28], [-18, -10], [18, -10], [0, -40]] : [[0, 0]];
+          const shifts = [[0, 0], [0, -16], [0, -28], [-18, -10], [18, -10], [0, -40]];
           let placed = false;
           for (const [dx, dy] of shifts) {
             const box = labelBox(l.el, p.x + dx, p.y + dy);
@@ -374,14 +401,11 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
         } else if (b.goal === 'home') {
           b.goal = null;
           b.wait = 0.6 + Math.random();
-        } else if (!motionOff && !wantMeeting && b.wait <= 0 && home) {
-          const pos = b.bot.root.position;
-          const tgt = wanderTarget(pos.x, pos.z, home);
-          if (tgt) {
-            const path = bfsPath(pos.x, pos.z, tgt.x, tgt.z, 'wander', home);
-            b.route = path.length ? path.slice(1) : [];
-          }
-          b.wait = b.route.length ? 0 : 1.2;
+        } else {
+          // 閒置：留在自己的座位，慢慢轉回面向鏡頭
+          let d = ((view.az - b.rot + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+          b.rot += d * Math.min(1, dt * 4);
+          b.bot.root.rotation.y = b.rot;
         }
       }
       if (b.moving && b.to) {

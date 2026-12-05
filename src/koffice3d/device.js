@@ -1,4 +1,4 @@
-// 裝置與 2D 備援判斷：給場景與單元測試共用，不依賴瀏覽器 WebGL 實例。
+// 裝置判斷與無法顯示 3D 時的說明文字：給場景與單元測試共用，不依賴瀏覽器 WebGL 實例。
 
 export function isNarrow(width) {
   const n = Number(width);
@@ -29,13 +29,13 @@ export function fallbackReason({ webglOk = true, contextLost = false, loadError 
 }
 
 export const FALLBACK_MESSAGES = {
-  'webgl-lost': '3D 顯示中斷，已改用平面圖。',
-  'load-failed': '3D 場景載入失敗，先用平面圖。',
-  'no-webgl': '這個瀏覽器暫時無法顯示 3D，先用平面圖。',
+  'webgl-lost': '3D 顯示中斷，請重新整理頁面',
+  'load-failed': '3D 場景載入失敗，請稍後重新整理',
+  'no-webgl': '此裝置不支援 3D 顯示',
 };
 
 export function fallbackMessage(reason) {
-  return FALLBACK_MESSAGES[reason] || '已改用平面圖。';
+  return FALLBACK_MESSAGES[reason] || FALLBACK_MESSAGES['no-webgl'];
 }
 
 export function campusDensity(lowEnd) {
