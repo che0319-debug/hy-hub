@@ -1,7 +1,8 @@
 // 依 v3 圖：一棟連在一起的洋娃娃屋。南／東外側切低牆＋玻璃欄杆，北／西外牆高實牆，室內隔間有門。
 import {
-  Group, Mesh, MeshBasicMaterial, PlaneGeometry, CanvasTexture, SRGBColorSpace, Matrix4,
+  Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, CanvasTexture, SRGBColorSpace, Matrix4,
 } from 'three';
+import { plankTexture, tileTexture, blobMaterial } from './mats.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { B, box, cyl, sph } from '../life-island/geo.js';
 import { furnishRoom } from './furniture.js';
@@ -11,12 +12,12 @@ import {
   unionRects, outerWallSegments, roomCorridorWalls, roomSignAnchor,
 } from './layout.js';
 
-const WALL = 0xe8e4f2;
-const WALL_D = 0xd4d0e4;
+const WALL = 0xf6f2ea;
+const WALL_D = 0xece8de;
 const WOOD_FL = 0xc9a06a;
 const WOOD_FL2 = 0xd0aa74;
 const HALL = 0xd8d6d2;
-const PLINTH = 0xd8d2e6;
+const PLINTH = 0xd8d2c6;
 const DOOR_COL = 0x8a5a32;
 const DOOR_D = 0x6e4524;
 const KNOB = 0xd4b24a;
@@ -26,6 +27,71 @@ const SIGN_BG = 0xf4f1ea;
 const SIGN_FR = 0xb08968;
 
 function floorY() { return PLINTH_H + FLOOR_Y / 2; }
+const SOLID_H = 0.95;
+const BEAM_H = 0.1;
+
+function addInnerGlass(b, overlays, pieces) {
+  const panes = [];
+  const gy0 = PLINTH_H + SOLID_H, gy1 = PLINTH_H + INNER_WALL_H - BEAM_H;
+  const gh = gy1 - gy0;
+  for (const { wall, slab } of pieces) {
+    const along = wall === 'n' || wall === 's' ? slab.w : slab.d;
+    if (along < 0.2) continue;
+    const g = wall === 'n' || wall === 's'
+      ? new PlaneGeometry(slab.w, gh)
+      : new PlaneGeometry(slab.d, gh).rotateY(Math.PI / 2);
+    g.translate(slab.x, gy0 + gh / 2, slab.z);
+    panes.push(g);
+    // 直框
+    const n = Math.max(1, Math.round(along / 1.25));
+    for (let i = 0; i <= n; i++) {
+      const a = -along / 2 + (along * i) / n;
+      const px = wall === 'n' || wall === 's' ? slab.x + a : slab.x;
+      const pz = wall === 'n' || wall === 's' ? slab.z : slab.z + a;
+      b.add(box(0.06, gh, 0.06, 0.01, 1), 0xb9bfcc, { x: px, y: gy0 + gh / 2, z: pz });
+    }
+  }
+  if (!panes.length) return;
+  const geo = mergeGeometries(panes, false);
+  panes.forEach(g => g.dispose());
+  const mesh = new Mesh(geo, new MeshBasicMaterial({ color: 0xcfe4f4, transparent: true, opacity: 0.28, depthWrite: false, side: 2 }));
+  mesh.renderOrder = 2;
+  overlays.add(mesh);
+}
+
+function uvPlane(w, d, x, y, z, scale = 1) {
+  const g = new PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / scale, uv.getY(i) * d / scale);
+  g.translate(x, y, z);
+  return g;
+}
+
+/** 木紋房間地板與磁磚走道：各合併成一個網格。 */
+export function buildFloors() {
+  const group = new Group();
+  const y = PLINTH_H + FLOOR_Y + 0.003;
+  const wood = ROOM_ORDER.map(k => { const r = ROOMS[k]; return uvPlane(r.w - 0.1, r.d - 0.1, r.x, y, r.z, 1.6); });
+  const hall = CORRIDORS.map(c => uvPlane(c.w, c.d, c.x, y - 0.001, c.z, 1.2));
+  const wt = plankTexture(), tt = tileTexture();
+  const wm = new Mesh(mergeGeometries(wood, false), new MeshStandardMaterial({ map: wt, color: wt ? 0xffffff : WOOD_FL, roughness: 0.78 }));
+  const hm = new Mesh(mergeGeometries(hall, false), new MeshStandardMaterial({ map: tt, color: tt ? 0xffffff : HALL, roughness: 0.9 }));
+  [...wood, ...hall].forEach(g => g.dispose());
+  wm.receiveShadow = hm.receiveShadow = true;
+  group.add(wm, hm);
+  return group;
+}
+
+/** 家具接觸陰影：所有房間合併成一個透明網格。 */
+export function buildContactShadows(list) {
+  const geos = [];
+  const y = PLINTH_H + FLOOR_Y + 0.037;
+  for (const [x, z, w, d] of list) geos.push(new PlaneGeometry(w * 1.15, d * 1.15).rotateX(-Math.PI / 2).translate(x, y, z));
+  const mesh = new Mesh(mergeGeometries(geos, false), blobMaterial());
+  geos.forEach(g => g.dispose());
+  mesh.renderOrder = 1;
+  return mesh;
+}
 
 function wallSlab(wall, at, a0, a1) {
   const mid = (a0 + a1) / 2;
@@ -153,7 +219,10 @@ export function buildOffice() {
   }
   const pw = maxX - minX + margin * 2;
   const pd = maxZ - minZ + margin * 2;
-  b.add(box(pw, PLINTH_H, pd, 0.16, 2), PLINTH, { x: (minX + maxX) / 2, y: PLINTH_H / 2, z: (minZ + maxZ) / 2 });
+  // 底座只鋪在建物足跡（房間＋走道）下，不再用整塊外接矩形，避免空的粉色平台
+  for (const r of rects) {
+    b.add(box(r.maxX - r.minX + margin * 2, PLINTH_H, r.maxZ - r.minZ + margin * 2, 0.12, 2), PLINTH, { x: (r.minX + r.maxX) / 2, y: PLINTH_H / 2, z: (r.minZ + r.maxZ) / 2 });
+  }
 
   const fy = floorY();
   for (const key of ROOM_ORDER) {
@@ -179,6 +248,7 @@ export function buildOffice() {
     }
   }
 
+  const glassPieces = [];
   for (const key of ROOM_ORDER) {
     const room = ROOMS[key];
     const rb = roomBox(room);
@@ -192,13 +262,17 @@ export function buildOffice() {
       for (const p of pieces) {
         if (p.b - p.a < 0.1) continue;
         const slab = wallSlab(wall, at, p.a, p.b);
-        b.add(box(slab.w, INNER_WALL_H, slab.d, 0.08, 2), WALL, { x: slab.x, y: PLINTH_H + INNER_WALL_H / 2, z: slab.z });
+        // 下半實牆＋上半玻璃隔間＋頂樑，像 base-v2 的玻璃辦公室
+        b.add(box(slab.w, SOLID_H, slab.d, 0.08, 2), WALL, { x: slab.x, y: PLINTH_H + SOLID_H / 2, z: slab.z, g: [0.86, 1.02] });
+        b.add(box(slab.w, BEAM_H, slab.d, 0.04, 2), WALL, { x: slab.x, y: PLINTH_H + INNER_WALL_H - BEAM_H / 2, z: slab.z });
+        glassPieces.push({ wall, slab });
       }
     }
     addDoorLeaf(b, room);
   }
 
   const overlays = new Group();
+  addInnerGlass(b, overlays, glassPieces);
   addGlassRails(overlays);
   addWallSigns(overlays);
 
@@ -207,14 +281,18 @@ export function buildOffice() {
 
 export function buildFurnitureGroup(toonMat) {
   const g = new Group();
+  const shadows = [];
   for (const key of ROOM_ORDER) {
     const r = ROOMS[key];
-    const mesh = new Mesh(furnishRoom(key), toonMat);
+    const sh = [];
+    const mesh = new Mesh(furnishRoom(key, sh), toonMat);
+    for (const [x, z, w, d] of sh) shadows.push([r.x + x, r.z + z, w, d]);
     mesh.position.set(r.x, PLINTH_H + FLOOR_Y, r.z);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.userData.room = key;
     g.add(mesh);
   }
+  if (shadows.length) g.add(buildContactShadows(shadows));
   return g;
 }
 
