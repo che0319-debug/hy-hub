@@ -320,3 +320,16 @@ test('delete client exposes status and committed body without calling the projec
     }), check)
   }
 })
+
+test('delete 404 shows the real cause and only says undeployed for foreign 404', () => {
+  assert.match(deleteErrorMessage(404, { detail: 'Not Found' }), /尚未部署/)
+  assert.match(deleteErrorMessage(404, {}), /尚未部署/)
+  assert.match(deleteErrorMessage(404, { error: 'office_project_not_found' }), /找不到這個專案/)
+  assert.doesNotMatch(deleteErrorMessage(404, { error: 'office_project_not_found' }), /尚未部署/)
+  const drive = deleteErrorMessage(404, { error: 'drive_file_not_found', step: 'archive_folder', reason: 'DRIVE_HTTP_404', committed: false })
+  assert.match(drive, /drive_file_not_found/)
+  assert.match(drive, /archive_folder/)
+  assert.match(drive, /DRIVE_HTTP_404/)
+  assert.doesNotMatch(drive, /尚未部署|找不到這個專案/)
+  assert.match(deleteErrorMessage(503, { error: 'archive_folder_unavailable', step: 'archive_folder', reason: '備份上層資料夾在垃圾桶' }), /垃圾桶/)
+})

@@ -146,7 +146,18 @@ export function deleteErrorMessage(status, body = {}) {
   if (error === 'office_project_deleting') return '這個專案正在刪除中，請稍後重新讀取。專案未刪除。'
   if (status === 400) return '輸入的專案名稱不一致，未刪除。'
   if (status === 409) return '專案資料已更新，請重新讀取後再刪除。專案未刪除。'
-  if (status === 404) return '找不到這個專案，或刪除功能尚未部署。專案未刪除。'
+  if (error === 'archive_folder_unavailable') return `「已刪除專案備份」的上層資料夾無法使用，專案未刪除。（${error}${step ? `，停在：${step}` : ''}）${reason ? ` ${reason}` : ''}`
+  if (status === 404) {
+    // 只有後端沒回本系統的 JSON 錯誤（例如框架預設的 {detail: 'Not Found'}）才說「尚未部署」。
+    if (!error) {
+      return textOf(body?.detail) === 'Not Found' || !body || Object.keys(body).length === 0
+        ? '刪除功能尚未部署。專案未刪除。'
+        : '刪除失敗（404），專案未刪除。'
+    }
+    if (error === 'office_project_not_found') return '找不到這個專案，專案未刪除。'
+    const detail = [error, step ? `停在：${step}` : '', reason].filter(Boolean).join('，')
+    return `刪除失敗（404：${detail}），專案未刪除。`
+  }
   if (status === 401 || status === 403) return '刪除專案僅限 HY 本人。專案未刪除。'
   if (status === 503) return `刪除服務暫時無法使用，專案未刪除。${error ? `（${error}）` : ''}${reason ? ` ${reason}` : ''}`
   if (status === 502) return `備份或搬移失敗，專案未刪除。${step ? `停在：${step}。` : ''}${reason}`
