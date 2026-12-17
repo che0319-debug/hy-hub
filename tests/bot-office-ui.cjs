@@ -10,6 +10,70 @@ const state={updated:'2026-10-24T14:30:00+08:00',islands:[{id:'company',name:'�
 state.buildings[1].owner_bot='sam';
 state.buildings[2].owner_bot='nana';
 const index={updated:state.updated,cards:state.buildings.flatMap(p=>['decision','meeting','execution','output','log'].map(type=>({id:p.id+type,project:p.id,type,title:p.title+'・'+type,summary:'先核對方向與範圍，再整理工作摘要。完整內容請查看 Drive 原件。',drive_url:'https://drive.google.com/file/d/example/view',date:'2026-10-24'})))};
+// Exercise the Office snapshot as displayed on Life Island, including a
+// successful read of old data and an independently failing personal board.
+async function checkIsland(context, spec) {
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const updated = new Date(Date.now() - 25 * 3600000).toISOString()
+  const sample = {
+    updated,
+    buildings: [{ id: 'late', title: '示範專案', owner_bot: 'sam', stage: 'running',
+      milestones: ['M1', 'M2'].map(id => ({ id, title: '待處理', due: '2020-01-01', step: 'running' })) }],
+    decisions: [{ id: 'ask', project: 'late', status: 'open', title: '確認方向' }],
+  }
+  const dimensions = ['biz', 'fin', 'health', 'family', 'job', 'leisure', 'growth'].map((id, i) => ({
+    id: 'dim-' + id, layer: i < 2 ? 'engine' : i < 5 ? 'base' : 'sustain', progress: 54,
+    initializedAt: '2020-01-01', lastAssessment: { at: '2020-01-10' }, lastActionAt: '2020-01-09',
+    nextStep: '測試舊行動', nextStepDueAt: '2020-01-15', evidenceStatus: 'ok',
+  }))
+  let failing = false
+  await page.route('**/api/**', async route => {
+    const p = new URL(route.request().url()).pathname
+    if (failing && p.endsWith('/personal-progress')) return route.fulfill({ status: 503, json: {} })
+    const json = p.endsWith('/office/state') ? sample : p.endsWith('/office/index') ? { cards: [] }
+      : p.endsWith('-progress') ? { projects: [], _kanban: { projects: [] } }
+      : p.endsWith('/memory-health') ? { bots: {} } : p.endsWith('/life-goals') ? { dimensions }
+      : p.endsWith('/today-schedule') ? { events: [] } : {}
+    await route.fulfill({ json })
+  })
+  await page.goto((process.env.OFFICE_QA_BASE_URL || 'http://127.0.0.1:5173') + '/#/life-island')
+  await page.addStyleTag({ content: font + ' body{font-family:"Noto Sans TC",sans-serif}' })
+  const bar = page.locator('.li-status')
+  const chips = bar.locator('.li-metrics .li-chip')
+  await bar.getByText('資料提醒', { exact: true }).waitFor({timeout: 12000})
+  await bar.locator('[data-panel="todo"] b').filter({ hasText: /^0$/ }).waitFor({ timeout: 6000 })
+  await page.evaluate(() => document.fonts.ready)
+  assert.deepEqual((await chips.allTextContents()).map(t => t.replace(/\s/g, '')),
+    ['待我決定1', '個人待辦逾期0', '專案逾期1'])
+  const sizes = await chips.evaluateAll(nodes => nodes.map(n => {
+    const { x, right, height } = n.getBoundingClientRect()
+    return { x, right, height, clipped: n.scrollWidth > n.clientWidth + 1 }
+  }))
+  console.log('ISLAND', spec.width, JSON.stringify(sizes))
+  assert.ok(sizes.every((b, i) => b.height >= 44 && b.x >= 0 && b.right <= spec.width && !b.clipped
+    && (!i || b.x >= sizes[i - 1].right - 1)))
+  assert.ok(await bar.evaluate(n => n.scrollWidth <= n.clientWidth + 1))
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await bar.locator('[data-panel="projects"]').click()
+  await page.locator('#li-panel').getByText('示範專案').waitFor()
+  await page.screenshot({ path: out + '/life-island-' + spec.width + '.png', fullPage: true })
+  await bar.locator('[data-panel="health"]').click()
+  const panel = page.locator('#li-panel')
+  await panel.getByText('最後成功檢查時間').waitFor()
+  assert.match(await panel.innerText(), /Office 已 25 小時無更新/)
+  assert.match(await panel.innerText(), /讀取正常/)
+  await page.screenshot({ path: out + '/life-island-check-' + spec.width + '.png', fullPage: true })
+  failing = true
+  await page.reload()
+  await bar.locator('[data-panel="todo"]').click()
+  await panel.getByText(/待辦暫時讀取失敗/).waitFor({timeout: 6000})
+  assert.equal(await bar.locator('[data-panel="todo"] b').textContent(), '—')
+  assert.deepEqual(errors, [])
+  await page.close()
+}
+
 (async()=>{let reports=[];
 for(const spec of [{name:'desktop',width:1280,height:900},{name:'mobile',width:390,height:844},{name:'index-empty',width:390,height:844,indexMissing:true},{name:'empty',width:390,height:844,status:404},{name:'unauthorized',width:1280,height:900,status:401},{name:'stale',width:1280,height:900,stale:true},{name:'delete-rules',width:1280,height:900,hy:true,delete:{mode:'null'}}]){
  const browser=await pw.launch({headless:true,...(process.env.CHROME_BIN?{executablePath:process.env.CHROME_BIN,args:['--no-sandbox']}: {})});const context=await browser.newContext({viewport:{width:spec.width,height:spec.height},deviceScaleFactor:1});let api=[],errors=[],holdRefresh=false,releaseRefresh,removedProjects=new Set();const refreshGate=new Promise(resolve=>{releaseRefresh=resolve});
@@ -142,5 +206,6 @@ for(const spec of [{name:'desktop',width:1280,height:900},{name:'mobile',width:3
   assert.equal(api.filter(([m,p])=>m==='POST'&&p.endsWith('/delete')).length,6);
  }
  else assert(!api.some(([m,p])=>p.startsWith('/api/office/')&&m!=='GET'));
+ if (['desktop','mobile'].includes(spec.name)) await checkIsland(context, spec)
  assert.equal(errors.length,0,errors.join('\n'));reports.push({scenario:spec.name,overflow:false,errors,api});await browser.close();
 }fs.writeFileSync(out+'/qa-results.json',JSON.stringify(reports,null,2));console.log(JSON.stringify(reports));})().catch(e=>{console.error(e);process.exit(1)});
