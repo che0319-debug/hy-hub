@@ -12,11 +12,20 @@ state.buildings[2].owner_bot='nana';
 const index={updated:state.updated,cards:state.buildings.flatMap(p=>['decision','meeting','execution','output','log'].map(type=>({id:p.id+type,project:p.id,type,title:p.title+'・'+type,summary:'先核對方向與範圍，再整理工作摘要。完整內容請查看 Drive 原件。',drive_url:'https://drive.google.com/file/d/example/view',date:'2026-10-24'})))};
 // Exercise the Office snapshot as displayed on Life Island, including a
 // successful read of old data and an independently failing personal board.
-async function checkIsland(context, spec) {
-  const page = await context.newPage()
+async function checkIsland(browser, spec) {
+  // Use a separate clock from Office polling. Render a single WebGL frame on
+  // the software renderer, then hold it still while interacting with the DOM.
+  const page = await browser.newPage({ viewport: { width: spec.width, height: spec.height } })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
-  const updated = new Date(Date.now() - 25 * 3600000).toISOString()
+  const now = Date.now()
+  await page.clock.install({ time: now })
+  await page.clock.pauseAt(now + 1000)
+  await page.addInitScript(() => {
+    const payload = { exp: Math.floor(Date.now() / 1000) + 3600 }
+    sessionStorage.setItem('hy_life_os_access_token', btoa(JSON.stringify(payload)) + '.test')
+  })
+  const updated = new Date(now - 25 * 3600000).toISOString()
   const sample = {
     updated,
     buildings: [{ id: 'late', title: '示範專案', owner_bot: 'sam', stage: 'running',
@@ -44,6 +53,7 @@ async function checkIsland(context, spec) {
   const chips = bar.locator('.li-metrics .li-chip')
   await bar.getByText('資料提醒', { exact: true }).waitFor({timeout: 12000})
   await bar.locator('[data-panel="todo"] b').filter({ hasText: /^0$/ }).waitFor({ timeout: 6000 })
+  await page.clock.runFor(50)
   await page.evaluate(() => document.fonts.ready)
   assert.deepEqual((await chips.allTextContents()).map(t => t.replace(/\s/g, '')),
     ['待我決定1', '個人待辦逾期0', '專案逾期1'])
@@ -206,6 +216,6 @@ for(const spec of [{name:'desktop',width:1280,height:900},{name:'mobile',width:3
   assert.equal(api.filter(([m,p])=>m==='POST'&&p.endsWith('/delete')).length,6);
  }
  else assert(!api.some(([m,p])=>p.startsWith('/api/office/')&&m!=='GET'));
- if (['desktop','mobile'].includes(spec.name)) await checkIsland(context, spec)
+ if (['desktop','mobile'].includes(spec.name)) await checkIsland(browser, spec)
  assert.equal(errors.length,0,errors.join('\n'));reports.push({scenario:spec.name,overflow:false,errors,api});await browser.close();
 }fs.writeFileSync(out+'/qa-results.json',JSON.stringify(reports,null,2));console.log(JSON.stringify(reports));})().catch(e=>{console.error(e);process.exit(1)});
