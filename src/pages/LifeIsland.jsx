@@ -148,7 +148,7 @@ function InfoPanel({ kind, info, data, onClose }) {
           </dl>
           {atlas.reminder && <p className="hy-note"><span className="hy-pill" data-s="you">資料提醒</span> {atlas.reminder}</p>}
           {data.systemReasons.map(reason => <p key={reason} className="hy-note">{reason}</p>)}
-          <Link to="/ai-army" className="hy-btn">查看 Atlas 檢查結果</Link>
+          <Link to="/ai-army?tab=helpers" className="hy-btn">查看 Atlas 檢查結果</Link>
         </>
       ) : kind === 'projects' ? (
         data.officeFailed ? <p className="hy-lede">無法確認最新專案狀態，稍後會自動重試。</p>

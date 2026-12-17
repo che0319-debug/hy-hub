@@ -6,7 +6,7 @@ import '../../public/hy-ui/hy-ui.css'
 import './bot-roster.css'
 import { rosterById, avatarUrl } from '../botRoster'
 import { STATUS_INFO } from '../life-island/data'
-import { officeTime } from '../life-island/worldData'
+import { ATLAS_STALE_HOURS, officeTime } from '../life-island/worldData'
 
 const GO = { office: '/bot-office' }
 
@@ -44,6 +44,7 @@ export default function AtlasCard({ roster, open = false, onToggle }) {
             </ul>
           )}
           <p className="hy-note atlas-note">Office 最後成功檢查時間（台北） {officeTime(a?.lastCheckedAt)}</p>
+          <p className="hy-note atlas-note">Office 滿 {ATLAS_STALE_HOURS} 小時沒更新會顯示資料提醒。服務狀態依最近一次讀取結果判斷。</p>
         </div>
       )}
     </section>
