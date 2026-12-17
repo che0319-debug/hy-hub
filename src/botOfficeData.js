@@ -135,9 +135,10 @@ export function mapOffice(state = {}, index = {}, metadata = {}) {
     projects, decisions, allDecisions, items, requests: array(state.requests), stale: Boolean(metadata.stale),
     settings: state.settings && typeof state.settings === 'object' ? state.settings : null,
     state, index, updatedRaw: text(state.updated),
+    lastCheckedAt: metadata.stale ? null : metadata.lastCheckedAt || null,
     updated: when(metadata.stateUpdated || state.updated), updatedAt: metadata.stateUpdated || state.updated || null, indexUpdated: when(metadata.indexUpdated || index.updated),
     // stages：5 種階段各有幾個專案。needsYou 是首頁「待你決定」：各專案 open 核示的總和，與卡片「待你核示」同一套。
-    // 沒掛上專案的舊 open 核示不進 needsYou。pending 仍是全部待答題目數（Life 島與提醒用，口徑不同）。
+    // 沒掛上專案的舊 open 核示不進 needsYou。Life 島跟首頁都讀 needsYou，pending 仍保留全部待答題目數。
     totals: { pending: decisions.length, running: projects.filter(p => p.active).length, finished: projects.filter(p => p.finished).length, all: projects.length,
       stages: Object.fromEntries(STAGE_KEYS.map(key => [key, projects.filter(p => shownStage(p) === key).length])),
       needsYou: listedPendingTotal(projects, projects.flatMap(project => (project.decisions || []).map(() => ({ project_id: project.id, status: 'OPEN', assigned_to: 'HY' })))) },
@@ -165,6 +166,7 @@ export async function loadBotOffice({ headers = {}, signal, fetcher = fetch, bas
   }))
   return mapOffice(results[0].data, results[1].data, {
     stateUpdated: results[0].updated, indexUpdated: results[1].updated, stale: results.some(r => r.stale),
+    lastCheckedAt: new Date().toISOString(),
   })
 }
 

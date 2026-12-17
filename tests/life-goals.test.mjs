@@ -94,3 +94,32 @@ test('清空分數後卡片與島顯示未評分，狀態歷史可見且不當�
  assert.deepEqual(v.recent.map(x=>x.kind),['assessment_status','score_clear'])
  assert.equal(dimensionForBuilding(doc,'sidehq',now).score,null)
 })
+
+
+test('評分、最近行動與文字期限獨立，過期下一步保留原文', () => {
+  const d = { id: 'dim-growth', initializedAt: '2026-10-01', progress: 53, lastActionAt: '2026-12-12',
+    lastAssessment: { at: '2026-12-13T01:00:00Z' }, nextStep: '12/15 23:59 前決定', history: [{ kind: 'note', at: '2026-12-17' }] }
+  const view = dimensionView(d, Date.parse('2026-12-15T16:00:00Z'))
+  assert.equal(view.score, 53)
+  assert.equal(view.assessmentAt, d.lastAssessment.at)
+  assert.equal(view.lastActionAt, '2026-12-12')
+  assert.equal(view.timing.expired, true)
+  assert.equal(view.timing.original, d.nextStep)
+  assert.match(view.nextStep, /已逾期/)
+  assert.equal(dimensionView(d, Date.parse('2026-12-15T15:58:00Z')).timing.expired, false)
+})
+
+test('正式期限優先，日期用台北日界，不把活動日期或不完整日期當成期限', () => {
+  const d = { id: 'dim-job', lastAssessment: { at: '2026-12-13' }, nextStep: '12/11 前確認', nextStepDueAt: '2026-12-17' }
+  const end = Date.parse('2026-12-17T16:00:00Z')
+  assert.equal(dimensionView(d, end - 1).timing.expired, false)
+  assert.equal(dimensionView(d, end).timing.expired, true)
+  const timing = nextStep => dimensionView({ ...d, nextStepDueAt: null, nextStep }, end).timing
+  for (const note of ['12/4 審查', '11/28 後確認', '約 12/15 前決定', '2/30 前回報', '12/15 前決定或 12/21 前改期']) {
+    assert.equal(timing(note).label, '待確認')
+    assert.equal(timing(note).expired, false)
+  }
+  assert.equal(timing('先補證據').label, '未設定')
+  assert.match(timing('1/9 前確認').label, /2027-01-09/)
+  assert.equal(timing({ text: '交件', dueAt: '2026-12-16T22:00:00Z' }).label, '2026-12-17 06:00')
+})

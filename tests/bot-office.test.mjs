@@ -30,6 +30,8 @@ test('data layer uses only the two GET office endpoints with auth and no-store',
   assert.deepEqual(calls.map(c => c[0]).sort(), ['https://api.example/api/office/index', 'https://api.example/api/office/state?logs_limit=all'])
   assert.ok(calls.every(([, o]) => o.method === 'GET' && o.cache === 'no-store' && o.signal === signal && o.headers.Authorization === 'test-only'))
   assert.equal(result.projects.length, 2)
+  assert.ok(Number.isFinite(Date.parse(result.lastCheckedAt)))
+  assert.notEqual(result.lastCheckedAt, result.updatedAt)
 })
 
 test('state read always asks for full logs so the journal and last activity are complete', async () => {
@@ -44,6 +46,7 @@ test('stale header from either file propagates and updated headers override payl
     headers: { 'X-Brain-Stale': url.endsWith('index') ? '1' : '0', 'X-Brain-Updated': '2026-10-24T12:00:00+08:00' },
   }) })
   assert.equal(result.stale, true)
+  assert.equal(result.lastCheckedAt, null)
   assert.match(result.updated, /12:00:00/)
   assert.equal(result.updatedAt, '2026-10-24T12:00:00+08:00')
   assert.equal(result.updatedRaw, state.updated)

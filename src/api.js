@@ -357,17 +357,22 @@ export async function saveWeeklyPriorities(items) {
 }
 
 // 聚合四隻 bot 的所有 milestone，回 [{title, due, _source, _project, _projectId, office_project_id}]
-export async function fetchAllMilestones() {
+export async function fetchAllMilestones({ requireComplete = false } = {}) {
   const headers = { ...authHeaders() };
+  const read = async path => {
+    const response = await fetch(`${API_BASE}/api/${path}-progress`, { headers });
+    if (!response.ok) throw new Error(`Milestones unavailable (${response.status})`);
+    return response.json();
+  };
   const [hy, itri, family, sam] = await Promise.allSettled([
-    fetch(`${API_BASE}/api/personal-progress`, { headers }).then(r => r.json()),
-    fetch(`${API_BASE}/api/950157-progress`,   { headers }).then(r => r.json()),
-    fetch(`${API_BASE}/api/family-progress`,   { headers }).then(r => r.json()),
-    fetch(`${API_BASE}/api/sam-progress`,      { headers }).then(r => r.json()),
+    read('personal'), read('950157'), read('family'), read('sam'),
   ]);
 
   const out = [];
   const extract = (result, getProjects, source) => {
+    if (requireComplete && (result.status !== 'fulfilled' || !Array.isArray(getProjects(result.value)))) {
+      throw new Error(`Milestones incomplete for ${source}`);
+    }
     if (result.status !== "fulfilled") return;
     out.push(...extractKanbanMilestones(result.value, getProjects, source));
   };

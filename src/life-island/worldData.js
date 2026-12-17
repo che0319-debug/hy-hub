@@ -4,6 +4,7 @@
 import { HELPERS, ROSTER } from '../botRoster.js'
 import { freshness } from '../lib/memoryFreshness.js'
 import { shownStage } from '../lib/officeFlow.mjs'
+import { hasOverdue, normalizeMilestones } from './projectBuilding.mjs'
 
 const clip = (text, n) => { const t = String(text || '').trim().replace(/\s+/g, ' '); return t.length > n ? t.slice(0, n - 1) + '…' : t }
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
@@ -78,7 +79,7 @@ export function deriveOffice(office) {
         : counts.total ? '目前沒有執行中的專案' : '名下還沒有專案',
     }
   }
-  return { byAgent, pending: num(office.totals?.pending), unowned: unownedProjects(projects).length }
+  return { byAgent, pending: num(office.totals?.needsYou ?? office.totals?.pending), unowned: unownedProjects(projects).length }
 }
 
 // ---- 小幫手：待辦（逾期／今日） ----
@@ -123,7 +124,18 @@ export function deriveRunners(activity) {
   return res
 }
 
-// ---- 狀態列：兩個數字 ----
+// Only Office projects contribute here. A project with multiple late
+// milestones counts once. Unavailable data must remain distinguishable from zero.
+export function overdueProjects(projects, today) {
+  if (!Array.isArray(projects) || !today) return null
+  const cancelled = value => ['cancelled', 'canceled', '已取消'].includes(String(value || '').toLowerCase())
+  return projects.filter(project => {
+    if (!project || project.finished || shownStage(project) === 'done' || cancelled(project.stage)) return false
+    return hasOverdue(normalizeMilestones(project).filter(m => !cancelled(m.step) && !cancelled(m.status)), today)
+  })
+}
+
+// ---- 狀態列 ----
 //   待你確認：Bot Office 待你決定的題數（與 Bot Office 頁「待你決定」同一個數字）
 //   系統：與 Atlas 同一份未通過檢查（deriveAtlas 的 attention）。0 代表正常；還沒載入完成時是 null。
 //   讀取失敗已經在那些檢查裡，這裡不再另加 failedCount。
@@ -178,16 +190,27 @@ export function deriveSummary({ pending, loaded = false, attention, office, offi
 
 // Atlas＝營運長（COO）：維運 HY Life OS。不做專案工作，只看「系統有沒有問題」。
 // 只用前端讀得到的資料判斷；沒有問題就是待命（灰），有問題就是紅（會停在原地並出現「!」）。
-export const ATLAS_STALE_HOURS = 24   // Bot Office 超過這麼久沒更新，視為 Atlas 沒在維護
+export const ATLAS_STALE_HOURS = 24
+
+export function officeTime(value) {
+  const date = value && new Date(value)
+  return date && Number.isFinite(date.getTime()) ? date.toLocaleString('zh-TW', {
+    timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }) : '尚無紀錄'
+}
 
 export function deriveAtlas({ office, officeEmpty, failed = {}, todoFailed = false, unowned = 0, loaded = true }, now = Date.now()) {
-  const checks = []   // { label, ok, detail }：卡片上完整列出，包含正常的項目
+  const checks = []
   const check = (label, ok, detail, go, handle) => checks.push({ label, ok, detail, go, ...(handle ? { handle } : {}) })
   if (!loaded) return { status: 'wait', doing: '正在檢查系統…', attention: [], checks: [], updatedAt: null }
-  const ageH = office?.updatedAt ? (now - new Date(office.updatedAt).getTime()) / 3600e3 : null
-  check('Bot Office 讀取', !failed.office, failed.office ? '讀取失敗' : officeEmpty ? 'Atlas 尚未產生第一份狀態' : '正常', 'office')
-  check('Bot Office 更新', !officeEmpty && !failed.office && !office?.stale && (ageH === null || ageH <= ATLAS_STALE_HOURS),
-    officeEmpty ? '尚無資料' : failed.office ? '無法判斷' : office?.stale ? '資料標示為過期' : ageH === null ? '沒有更新時間' : ageH <= ATLAS_STALE_HOURS ? (ageH < 1 ? '剛剛' : `${Math.round(ageH)} 小時前`) : `${Math.round(ageH)} 小時沒更新`, 'office')
+  const ageH = (now - Date.parse(office?.updatedAt)) / 3600e3
+  const service = failed.office ? '讀取失敗' : office?.stale ? '僅有快取，無法確認最新狀態'
+    : officeEmpty ? '尚無 Office 資料' : '讀取正常'
+  check('Bot Office 讀取', !failed.office && !office?.stale, service, 'office')
+  const reminder = officeEmpty ? '尚無 Office 資料' : !Number.isFinite(ageH) ? '尚無資料更新時間'
+    : ageH >= ATLAS_STALE_HOURS ? `Office 已 ${Math.floor(ageH)} 小時無更新` : null
+  checks.push({ label: 'Office 資料更新', ok: true, reminder: !!reminder,
+    detail: reminder || officeTime(office.updatedAt), go: 'office' })
   check('專案歸屬', !(unowned > 0), unowned > 0 ? `${unowned} 個專案沒有指定 owner_bot` : '全部有歸屬', 'office', 'assign-owner')
   check('記憶健康資料', !failed.memory, failed.memory ? '讀取失敗' : '正常')
   check('待辦資料', !todoFailed, todoFailed ? '讀取失敗' : '正常')
@@ -195,6 +218,7 @@ export function deriveAtlas({ office, officeEmpty, failed = {}, todoFailed = fal
   return {
     status: attention.length ? 'bad' : 'wait',
     doing: attention.length ? `${attention.length} 項系統問題待處理` : '系統運作正常，持續巡檢',
-    attention, checks, updatedAt: office?.updatedAt || null,
+    attention, checks, service, reminder, lastCheckedAt: office?.lastCheckedAt || null,
+    updatedAt: office?.updatedAt || null,
   }
 }
