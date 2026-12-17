@@ -156,7 +156,10 @@ test('頂欄沒有今日待辦晶片，圖例與跑馬燈在同一列', () => {
   assert.doesNotMatch(island, /li-chip-today/)
   assert.doesNotMatch(status, /今日待辦\s*<b>/)
   assert.doesNotMatch(island, /<details[^>]*li-legend/)
-  assert.match(status, /待你確認/)
+  for (const label of ['待我決定', '個人待辦逾期', '專案逾期', '資料提醒', '最後成功檢查時間']) {
+    assert.ok(status.includes(label), label)
+  }
+  assert.ok(status.indexOf('專案逾期') < status.indexOf('!narrow'))
   assert.match(status, /<Legend \/>/)
   assert.match(status, /<ProjectMarquee/)
   assert.equal((island.match(/<ProjectMarquee/g) || []).length, 1)

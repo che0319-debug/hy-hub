@@ -3,11 +3,11 @@ import { Link, useLocation } from 'react-router-dom'
 import '../../public/hy-ui/hy-ui.css'
 import '../life-island/life-island.css'
 import { ALL_BUILDINGS, FIGURES, STATUS_INFO, islandBotCard } from '../life-island/data'
-import { findProjectForBuilding, presentSlot } from '../life-island/projectBuilding.mjs'
+import { findProjectForBuilding, officeProjectPath, presentSlot } from '../life-island/projectBuilding.mjs'
 import { createIslandScene, webglOk } from '../life-island/scene'
 import { formatDue } from '../life-island/useWorldInfo'
 import { useInbox } from '../inbox/InboxContext'
-import { LIVE_FIGS, deriveAttention, todoMarker } from '../life-island/worldData'
+import { LIVE_FIGS, deriveAttention, officeTime, overdueProjects, todoMarker } from '../life-island/worldData'
 import ProjectMarquee from '../life-island/ProjectMarquee'
 import { PROJECT_STAGES } from '../lib/projectStages.mjs'
 import { rosterById } from '../botRoster'
@@ -77,49 +77,50 @@ function Legend() {
           <span className="li-legend-label">{stage.label}</span>
         </li>
       ))}
-      <li className="li-sr">藍字或藍點是個人今日待辦，和 Bot Office 的橘色待你確認不同。</li>
+      <li className="li-sr">藍字或藍點是個人待辦，橘色代表 Office 待我決定。</li>
     </ul>
   )
 }
 
-function StatusBar({ onGo, info, data, panel, setPanel, projects }) {
+function StatusBar({ info, data, panel, setPanel, projects }) {
   const narrow = useMaxWidth(480)
-  const overdue = info.overdue, todayN = info.todayCount
-  const real = overdue !== null
+  const overdue = info.overdue
+  const late = data.officeFailed ? null : overdueProjects(projects, info.today)
   const needs = data.needsYou, sysN = data.systemIssues
-  const sysReasons = Array.isArray(data.systemReasons) ? data.systemReasons.filter(Boolean) : []
-  const sysTitle = sysN > 0 && sysReasons.length ? sysReasons.join('\n') : undefined
+  const atlas = data.bots.atlas
   const toggle = k => setPanel(panel === k ? null : k)
   const nextText = info.schedFailed ? '行程讀取失敗' : info.sched === null ? '行程載入中' : info.next ? `${info.next.start} ${info.next.title}` : info.sched.length ? '今天的行程結束了' : '今天沒有行程'
+  const sysLabel = sysN === null ? '檢查中' : sysN > 0 ? `系統異常 ${sysN}` : atlas.reminder ? '資料提醒' : '系統正常'
   return (
     <div className="li-status" role="group" aria-label="今日狀態">
-      {!narrow && (
-        <button type="button" className="li-chip li-chip-side" data-panel="todo" data-s={overdue > 0 ? 'bad' : 'wait'} onClick={() => toggle('todo')} aria-expanded={panel === 'todo'} aria-controls="li-panel">
-          逾期 <b>{real ? overdue : '—'}</b>・今日<span className="li-wide">待辦</span> <b>{real ? todayN : '—'}</b><i className="li-caret" aria-hidden="true" />
+      <div className="li-metrics">
+        <Link to="/bot-office" className="li-chip li-chip-you" data-s={needs > 0 ? 'you' : needs === 0 ? 'done' : 'wait'}>
+          待我決定 <b>{needs ?? '—'}</b>
+        </Link>
+        <button type="button" className="li-chip" data-panel="todo" data-s={overdue > 0 ? 'todo' : 'wait'} onClick={() => toggle('todo')} aria-expanded={panel === 'todo'} aria-controls="li-panel">
+          個人待辦逾期 <b>{overdue ?? '—'}</b>
         </button>
-      )}
-      {!narrow && (
-        <button type="button" className="li-chip li-chip-next li-chip-side" data-panel="sched" data-s="wait" onClick={() => toggle('sched')} aria-expanded={panel === 'sched'} aria-controls="li-panel" title={nextText}>
+        <button type="button" className="li-chip" data-panel="projects" data-s={late?.length ? 'bad' : 'wait'} onClick={() => toggle('projects')} aria-expanded={panel === 'projects'} aria-controls="li-panel">
+          專案逾期 <b>{late?.length ?? '—'}</b>
+        </button>
+      </div>
+      <div className="li-context">
+        <button type="button" className="li-chip li-chip-sys" data-panel="health" data-s={sysN > 0 ? 'bad' : atlas.reminder ? 'you' : sysN === 0 ? 'done' : 'wait'}
+          onClick={() => toggle('health')} aria-expanded={panel === 'health'} aria-controls="li-panel"
+          title={[...data.systemReasons, atlas.reminder, '最後成功檢查時間 ' + officeTime(atlas.lastCheckedAt)].filter(Boolean).join('\n')}>
+          {sysLabel}<i className="li-caret" aria-hidden="true" />
+        </button>
+        {!narrow && <button type="button" className="li-chip li-chip-next" data-panel="sched" data-s="wait" onClick={() => toggle('sched')} aria-expanded={panel === 'sched'} aria-controls="li-panel" title={nextText}>
           <span className="li-next-t">{nextText}</span><i className="li-caret" aria-hidden="true" />
-        </button>
-      )}
-      {!narrow && (
-        <button type="button" className="li-chip li-chip-sys li-chip-side" data-s={sysN > 0 ? 'bad' : sysN === 0 ? 'done' : 'wait'} onClick={() => onGo('syscenter')} title={sysTitle}>
-          {sysN === null ? '系統載入中' : sysN > 0 ? <>系統異常 <b>{sysN}</b></> : '系統正常'}
-        </button>
-      )}
-      <button type="button" className="li-chip li-chip-you" data-s={needs > 0 ? 'you' : needs === 0 ? 'done' : 'wait'} onClick={() => onGo('dispatch')}>
-        待你確認 <b>{needs ?? '—'}</b>
-      </button>
-      <Legend />
-      <ProjectMarquee projects={projects} />
+        </button>}
+        <Legend />
+        <ProjectMarquee projects={projects} />
+      </div>
     </div>
   )
 }
 
-// 手機版頂部一列：「Inbox N」＋日期膠囊＋?。按一下展開（Inbox 細項／今日行程），再按一次收起；一次只開一個。
-// 從頂欄往下展開的面板：待辦清單／今日行程
-function InfoPanel({ kind, info, onClose }) {
+function InfoPanel({ kind, info, data, onClose }) {
   useEffect(() => {
     const down = e => { if (!e.target.closest('.li-panel') && !e.target.closest('[data-panel]')) onClose() }
     const key = e => { if (e.key === 'Escape') onClose() }
@@ -127,13 +128,36 @@ function InfoPanel({ kind, info, onClose }) {
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key) }
   }, [onClose])
   const colorOf = due => { const d = String(due).replace(/\//g, '-'); return d < info.today ? 'bad' : d === info.today ? 'today' : 'wait' }
+  const atlas = data.bots.atlas
+  const late = kind === 'projects' && !data.officeFailed ? overdueProjects(data.office?.projects, info.today) : null
+  const title = { todo: '個人待辦', sched: '今日行程', projects: '專案逾期', health: '系統檢查' }[kind]
+  const subtitle = { todo: '今天 ' + (info.todayCount ?? '—') + ' 件・含逾期及近 3 天', sched: info.today.slice(5).replace('-', '/'),
+    projects: '有逾期里程碑的未結案專案', health: '台北時間' }[kind]
   return (
-    <section className="hy-card li-panel" id="li-panel" aria-label={kind === 'todo' ? '待辦清單' : '今日行程'}>
+    <section className="hy-card li-panel" id="li-panel" aria-label={title}>
       <div className="hy-card-head">
-        <h2 className="hy-card-title">{kind === 'todo' ? '待辦清單' : '今日行程'} <span className="li-panel-sub">{kind === 'todo' ? '逾期＋今天＋近 3 天' : info.today.slice(5).replace('-', '/')}</span></h2>
+        <h2 className="hy-card-title">{title} <span className="li-panel-sub">{subtitle}</span></h2>
         <button type="button" className="hy-btn" onClick={onClose} aria-label="收起">收起</button>
       </div>
-      {kind === 'todo' ? (
+      {kind === 'health' ? (
+        <>
+          <dl className="hy-kv">
+            <dt>Office 服務</dt><dd>{atlas.service || '檢查中'}</dd>
+            <dt>最後成功檢查時間</dt><dd>{officeTime(atlas.lastCheckedAt)}</dd>
+            <dt>Office 資料更新</dt><dd>{officeTime(atlas.updatedAt)}</dd>
+          </dl>
+          {atlas.reminder && <p className="hy-note"><span className="hy-pill" data-s="you">資料提醒</span> {atlas.reminder}</p>}
+          {data.systemReasons.map(reason => <p key={reason} className="hy-note">{reason}</p>)}
+          <Link to="/ai-army" className="hy-btn">查看 Atlas 檢查結果</Link>
+        </>
+      ) : kind === 'projects' ? (
+        data.officeFailed ? <p className="hy-lede">無法確認最新專案狀態，稍後會自動重試。</p>
+          : !late ? <p className="hy-lede">{data.officeEmpty ? 'Office 尚無資料' : '載入中…'}</p>
+          : late.length === 0 ? <p className="hy-lede">目前沒有逾期專案。</p>
+          : <ul className="li-rows">{late.map(p => (
+              <li key={p.id}><Link className="li-row-link" to={officeProjectPath(p.id)}>{p.title}</Link></li>
+            ))}</ul>
+      ) : kind === 'todo' ? (
         info.todoFailed ? <p className="hy-lede">待辦暫時讀取失敗，稍後會自動重試。</p>
           : info.list === null ? <p className="hy-lede">載入中…</p>
           : info.list.length === 0 ? <p className="hy-lede">近 3 天沒有待辦。</p>
@@ -475,7 +499,7 @@ export default function LifeIsland() {
           <div className="li-top">
             <div className="li-top-row">
               <div className="li-hud">
-                <StatusBar onGo={choose} info={info} data={data} panel={panel} setPanel={setPanel} projects={data.office?.projects} />
+                <StatusBar info={info} data={data} panel={panel} setPanel={setPanel} projects={data.office?.projects} />
               </div>
               {sky && (
                 <div className={'li-sign' + (sky.night > 0.6 ? ' is-night' : '')} aria-label={`新竹 ${sky.date} ${sky.weekday} ${sky.time}，${sky.phase}，${sky.weather}`}>
@@ -485,15 +509,15 @@ export default function LifeIsland() {
               )}
             </div>
           </div>
-          {panel && <InfoPanel kind={panel} info={info} onClose={() => setPanel(null)} />}
+          {panel && <InfoPanel kind={panel} data={data} info={info} onClose={() => setPanel(null)} />}
           {(b || fig) && <div className="li-float">{fig ? <BotCard f={fig} live={data.bots[fig.id]} loaded={data.loaded} onClose={() => choose(null)} /> : <BuildingCard floating b={b} presentation={presentation} onClose={() => choose(null)} goals={goals} />}</div>}
           <div className="li-hint">拖曳旋轉、滾輪或雙指縮放、Shift＋拖曳平移</div>
         </div>
       ) : (
         <div style={{ display: 'grid', gap: 16 }}>
           <div className="hy-empty">這台裝置不支援 3D，改用下方清單。內容與 3D 相同。</div>
-          <StatusBar onGo={choose} info={info} data={data} panel={panel} setPanel={setPanel} projects={data.office?.projects} />
-          {panel && <InfoPanel kind={panel} info={info} onClose={() => setPanel(null)} />}
+          <StatusBar info={info} data={data} panel={panel} setPanel={setPanel} projects={data.office?.projects} />
+          {panel && <InfoPanel kind={panel} data={data} info={info} onClose={() => setPanel(null)} />}
           {b && <div ref={fallbackCardRef} tabIndex={-1}><BuildingCard b={b} presentation={presentation} onClose={() => choose(null)} goals={goals} /></div>}
           <section className="hy-card">
             <h2 className="hy-card-title">各島建築</h2>

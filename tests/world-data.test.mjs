@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { deriveOffice, deriveTodos, deriveRunners, deriveSummary, deriveAtlas, deriveAttention, todoMarker, RUNNER_FIG, LIVE_FIGS, OWNER_BOT_ORDER, ownerBotChoices, ownerBotGroups, matchesOwnerFilter, canonicalOwnerBot } from '../src/life-island/worldData.js'
+import { deriveOffice, overdueProjects, deriveTodos, deriveRunners, deriveSummary, deriveAtlas, deriveAttention, todoMarker, RUNNER_FIG, LIVE_FIGS, OWNER_BOT_ORDER, ownerBotChoices, ownerBotGroups, matchesOwnerFilter, canonicalOwnerBot } from '../src/life-island/worldData.js'
 import { ROSTER, HELPERS, armyMemberView, armyCountText } from '../src/botRoster.js'
 import { mapOffice, officeTeam } from '../src/botOfficeData.js'
 import { readFileSync } from 'node:fs'
@@ -447,13 +447,13 @@ test('deriveSummary：系統異常數等於 Atlas 未通過的檢查', () => {
 
   assert.deepEqual(deriveSummary({ pending: null, loaded: false }, now), { needsYou: null, systemIssues: null, systemReasons: [] })
 
-  // Office 25 小時沒更新：只有「更新」這一項沒過，狀態列計 1。
+  // Office 更新較慢時，保留資料提醒，不計為讀取失敗。
   const staleOffice = { updatedAt: hrs(25), stale: false }
   const stale = deriveSummary({ pending: 0, ...fresh, office: staleOffice }, now)
   const staleAtlas = deriveAtlas({ ...fresh, office: staleOffice }, now)
-  assert.equal(staleAtlas.attention.length, 1)
-  assert.equal(stale.systemIssues, 1)
-  assert.match(stale.systemReasons[0], /25 小時沒更新/)
+  assert.equal(staleAtlas.attention.length, 0)
+  assert.equal(stale.systemIssues, 0)
+  assert.match(staleAtlas.reminder, /25 小時無更新/)
 
   // 讀取失敗已在 Atlas 檢查內。狀態列用 attention 的數量，不再把 failedCount 加一次。
   const failed = { office: true, memory: true }
@@ -508,11 +508,12 @@ test('deriveAtlas：系統健康清單；有異常就是紅、全部正常是待
   assert.equal(ok.status, 'wait'); assert.deepEqual(ok.attention, []); assert.equal(ok.checks.length, 5); assert.ok(ok.checks.every(c => c.ok))
   assert.equal(deriveAtlas({ ...base, loaded: false }, now).checks.length, 0)
   const old = deriveAtlas({ ...base, office: { updatedAt: hrs(30), stale: false } }, now)
-  assert.equal(old.status, 'bad'); assert.match(old.attention[0].text, /30 小時沒更新/)
+  assert.equal(old.status, 'wait'); assert.match(old.reminder, /30 小時無更新/)
   assert.equal(deriveAtlas({ ...base, unowned: 2 }, now).attention[0].text, '專案歸屬：2 個專案沒有指定 owner_bot')
   const failed = deriveAtlas({ ...base, failed: { office: true, memory: true, runners: true }, todoFailed: true }, now)
-  assert.ok(failed.attention.length >= 4 && failed.status === 'bad')
-  assert.equal(deriveAtlas({ ...base, office: null, officeEmpty: true }, now).status, 'bad')
+  assert.equal(failed.attention.length, 3)
+  assert.equal(failed.status, 'bad')
+  assert.equal(deriveAtlas({ ...base, office: null, officeEmpty: true }, now).status, 'wait')
   // 紅色提醒標與卡片共用同一份項目
   const a = attn({ status: 'bad', attention: failed.attention }, now)
   assert.equal(a.level, 'bad'); assert.equal(a.items, failed.attention)
@@ -553,4 +554,39 @@ test('第二批 8：K 組有 open 決策 → you（停在原地），沒專案 �
   assert.match(v.doing, /執行中/)
   const none = armyMemberView(ROSTER.find(r => r.id === 'frank'), { byAgent: {}, loaded: true })
   assert.equal(none.doing, '名下還沒有專案')
+})
+
+
+test('個人待辦零逾期時，Office 仍按未結案專案計數，排除已完成、取消及今天到期', () => {
+  const today = '2026-12-17'
+  const late = { id: 'm1', due: '2026/12/11', status: 'running' }
+  const mapped = mapOffice({ buildings: [
+    { id: 'one', stage: 'running', milestones: [late, { ...late, id: 'm2' }] },
+    { id: 'two', stage: 'running', milestones: [{ ...late, step: 'done' }, { ...late, due: today }] },
+    { id: 'closed', stage: 'done', milestones: [late] },
+    { id: 'cancel', stage: 'assigned', milestones: [{ ...late, status: 'cancelled' }] },
+  ], decisions: [{ id: 'd', project: 'one', status: 'open' }] })
+  assert.equal(deriveTodos([], today).hy.overdue, 0)
+  assert.deepEqual(overdueProjects(mapped.projects, today).map(p => p.id), ['one'])
+  assert.equal(deriveOffice(mapped).pending, 1)
+  assert.equal(deriveOffice({ ...mapped, totals: { needsYou: 1, pending: 2 } }).pending, 1)
+  assert.equal(overdueProjects(null, today), null)
+  assert.deepEqual(overdueProjects([], today), [])
+})
+
+test('Office 24 小時無更新是資料提醒，快取或讀取失敗保留最後成功時間', () => {
+  const lastCheckedAt = '2026-12-17T00:00:00Z'
+  const now = Date.parse(lastCheckedAt)
+  const office = { updatedAt: '2026-12-16T00:00:00Z', lastCheckedAt }
+  const normal = deriveAtlas({ office }, now)
+  assert.equal(normal.attention.length, 0)
+  assert.match(normal.reminder, /24 小時無更新/)
+  assert.equal(normal.service, '讀取正常')
+  assert.equal(deriveAtlas({ office }, now - 1).reminder, null)
+  for (const info of [{ office: { ...office, stale: true } }, { office, failed: { office: true } }]) {
+    const check = deriveAtlas(info, now)
+    assert.equal(check.attention.length, 1)
+    assert.equal(check.lastCheckedAt, lastCheckedAt)
+    assert.equal(check.status, 'bad')
+  }
 })

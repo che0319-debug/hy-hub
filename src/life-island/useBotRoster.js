@@ -28,7 +28,12 @@ export function useBotRoster(info) {
     const loadOffice = () => readOfficeLatest(reads, {
       isActive: isCurrent => alive && isCurrent(),
       load: () => loadBotOffice({ headers: authHeaders() }),
-      onApply(data) { setOffice(data); setOfficeEmpty(false); mark('office', false) },
+      onApply(data) {
+        // A stale fallback must not advance the last successful check.
+        setOffice(previous => data.stale ? { ...data, lastCheckedAt: previous?.lastCheckedAt ?? null } : data)
+        setOfficeEmpty(false)
+        mark('office', false)
+      },
       onEmpty() { setOffice(null); setOfficeEmpty(true); mark('office', false) },
       onFail() { mark('office', true) },
     })
@@ -48,7 +53,7 @@ export function useBotRoster(info) {
 
   const off = useMemo(() => deriveOffice(office), [office])
   const todos = useMemo(() => deriveTodos(info?.list, info?.today), [info?.list, info?.today])
-  const loaded = done.office || done.memory
+  const loaded = done.office && done.memory
   // 狀態列與 Atlas 頭上的紅標共用這一份 attention，讀取失敗不會再加一次。
   const atlas = useMemo(() => deriveAtlas({
     office, officeEmpty, failed, todoFailed: !!info?.todoFailed, unowned: off.unowned, loaded,
@@ -79,5 +84,7 @@ export function useBotRoster(info) {
   // loaded：有清單（含空清單）。之後某次輪詢失敗不會清掉上一份，所以仍是 loaded。
   // failed：一次都沒拿到。pending：還沒回應。島上用這個分辨「專案確定不在」與「抓取失敗」。
   const officeStatus = (office || officeEmpty) ? 'loaded' : (done.office && failed.office) ? 'failed' : 'pending'
-  return { bots, loaded, office, officeEmpty, officeStatus, unowned: off.unowned, reloadOffice, ...deriveSummary({ pending: off.pending, loaded, attention: atlas.attention }) }
+  const officeFailed = failed.office || !!office?.stale
+  return { bots, loaded, office, officeEmpty, officeStatus, officeFailed, unowned: off.unowned, reloadOffice,
+    ...deriveSummary({ pending: officeFailed ? null : off.pending, loaded, attention: atlas.attention }) }
 }

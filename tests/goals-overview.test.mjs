@@ -45,6 +45,7 @@ test('actual page renders seven four-line cards, one assessment counter, and ini
  const html=renderOverview(),text=html.replace(/<[^>]+>/g,'')
  assert.equal((html.match(/class="goals-four-lines"/g)||[]).length,7)
  assert.equal((html.match(/<dt>/g)||[]).length,49) // 28 summary + 21 hidden full-detail labels.
+ for(const label of ['評分日','最近行動','下一步有效期限']) assert.equal(text.split(label).length-1,7)
  assert.ok(text.includes('已評分 1/7 維'));assert.ok(text.includes('55'))
  assert.ok(text.includes('形象'));assert.ok(!text.includes('健康'))
  for(const forbidden of ['950157','mock','人生自由指數','舊現況不可顯示','舊子項不可顯示','0%'])assert.ok(!text.includes(forbidden),forbidden)

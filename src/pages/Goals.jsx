@@ -7,7 +7,7 @@ import '../life-goals/goals.css'
 import { fetchLifeGoalsHistory } from '../api'
 import { useLifeGoals, useHumanGoalsMutation } from '../life-goals/useLifeGoals'
 import { LAYERS, principlesText, dateText } from '../life-goals/model.mjs'
-import { EvidenceStatus, GoalLines, HistoryRows } from '../life-goals/DimensionCard'
+import { EvidenceStatus, GoalDates, GoalLines, HistoryRows } from '../life-goals/DimensionCard'
 
 function HumanForm({ title, children, mutation, onCancel, onSubmit }) {
   return <form className="goals-editor" onSubmit={onSubmit}><h3>{title}</h3>{children}
@@ -65,8 +65,9 @@ function Dimension({ dimension: d, enabled }) {
       <div><dt>分數</dt><dd className={d.score === null ? 'is-unscored' : 'is-scored'}>{d.score === null ? '未評分' : d.score}</dd></div>
       <div><dt>下一步</dt><dd title={d.nextStep}>{d.nextStep}</dd></div>
     </dl>
+    <GoalDates dimension={d} />
     <details className="goals-card-details"><summary>細節</summary>
-    <GoalLines dimension={d} /><EvidenceStatus dimension={d} />
+    <GoalLines dimension={d} showDates={false} /><EvidenceStatus dimension={d} />
     <div className="goals-actions"><button type="button" className="hy-btn" disabled={!enabled || !!editor} onClick={() => { setEditor('vision'); setNotice('') }}>確認／修改願景</button>
       <button type="button" className="hy-btn" disabled={!enabled || !!editor || d.score === null} onClick={() => { setEditor('correction'); setNotice('') }}>提出分數校正</button></div>
     {editor === 'vision' && <VisionEditor dimension={d} onClose={() => setEditor(null)} />}

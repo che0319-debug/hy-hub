@@ -6,7 +6,7 @@ import '../../public/hy-ui/hy-ui.css'
 import './bot-roster.css'
 import { rosterById, avatarUrl } from '../botRoster'
 import { STATUS_INFO } from '../life-island/data'
-import { ATLAS_STALE_HOURS } from '../life-island/worldData'
+import { officeTime } from '../life-island/worldData'
 
 const GO = { office: '/bot-office' }
 
@@ -35,7 +35,7 @@ export default function AtlasCard({ roster, open = false, onToggle }) {
             <ul className="atlas-checks" aria-label="系統健康">
               {a.checks.map(c => (
                 <li key={c.label}>
-                  <span className="hy-pill" data-s={c.ok ? 'done' : 'bad'}>{c.ok ? '正常' : '異常'}</span>
+                  <span className="hy-pill" data-s={c.reminder ? 'you' : c.ok ? 'done' : 'bad'}>{c.reminder ? '資料提醒' : c.ok ? '正常' : '異常'}</span>
                   <span className="atlas-check-label">{c.label}</span>
                   <span className="atlas-check-detail">{c.detail}</span>
                   {!c.ok && GO[c.go] && <Link to={GO[c.go]} className="li-attn-go">處理</Link>}
@@ -43,7 +43,7 @@ export default function AtlasCard({ roster, open = false, onToggle }) {
               ))}
             </ul>
           )}
-          <p className="hy-note atlas-note">Bot Office 超過 {ATLAS_STALE_HOURS} 小時沒更新，會視為異常。</p>
+          <p className="hy-note atlas-note">Office 最後成功檢查時間（台北） {officeTime(a?.lastCheckedAt)}</p>
         </div>
       )}
     </section>

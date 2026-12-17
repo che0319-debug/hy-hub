@@ -205,7 +205,7 @@ a.li-chip { text-decoration: none; }
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  height: 32px;
+  min-height: 46px;
   box-sizing: border-box;
   padding: 0 10px;
   gap: 8px;
@@ -219,11 +219,14 @@ a.li-chip { text-decoration: none; }
   white-space: nowrap;
 }
 .li-status > * { display: flex; align-items: center; min-width: 0; min-height: 0; }
-.li-status > .li-chip,
-.li-status > .li-legend,
-.li-status > .li-sep { flex: 0 0 auto; }
+.li-metrics, .li-context { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.li-metrics, .li-status .li-legend, .li-status .li-sep { flex: none; }
+.li-context { flex: 1; }
+.li-status .li-metrics .li-chip + .li-chip { border-left: 1px solid var(--hy-line); padding-left: 10px; }
 .li-status .li-chip {
-  min-height: 0;
+  min-height: 44px;
+  white-space: nowrap;
+  gap: 4px;
   height: auto;
   padding: 0 2px;
   border-color: transparent;
@@ -235,11 +238,12 @@ a.li-chip { text-decoration: none; }
   border-radius: 0;
 }
 .li-status .li-chip b { font-size: 13px; }
+.li-hud .li-status .li-chip[data-s="todo"] { background: transparent; color: var(--hy-ai); }
 .li-hud .li-status .li-chip[data-s="you"] { background: transparent; color: #8a5300; }
 .li-hud .li-status .li-chip[data-s="done"] { background: transparent; color: #11683f; }
 .li-hud .li-status .li-chip[data-s="bad"] { background: transparent; color: #b42318; }
 .li-hud .li-status .li-chip[data-s="wait"] { background: transparent; color: #4a5568; }
-.li-status .li-chip-next { max-width: 132px; }
+.li-status .li-chip-next { max-width: 132px; min-width: 0; }
 .li-sep { color: #8d99ab; font-weight: 500; line-height: 22px; }
 
 .li-marquee { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: flex; align-items: center; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; border-radius: 0; }
@@ -266,4 +270,34 @@ a.li-chip { text-decoration: none; }
   .li-top .li-sign { padding: 4px 8px 5px; }
   .li-sign-d { font-size: 13px; }
   .li-sign-t { font-size: 11px; max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+
+/* Keep all three counts visible. The second row yields space to the clock. */
+.li-page .li-panel { top: 62px; }
+.li-page .li-panel .li-row-link { display: flex; align-items: center; min-height: 44px; width: 100%; }
+.li-page > div:not(.li-stage) > .li-panel { position: static; width: 100%; }
+@media (max-width: 1080px) {
+  .li-top .li-hud .li-status, .li-page .li-status {
+    flex-direction: column; align-items: stretch; gap: 0; border-radius: 16px;
+  }
+  .li-metrics { justify-content: space-around; }
+  .li-context { border-top: 1px solid var(--hy-line); }
+  .li-page .li-panel { top: 106px; }
+  .li-stage .li-float { max-height: calc(100% - 120px); }
+}
+@media (max-width: 760px) {
+  .li-top .li-sign { position: absolute; right: 6px; top: 49px; padding: 1px 4px; box-shadow: none; }
+  .li-top .li-sign::before, .li-top .li-sign::after { display: none; }
+  .li-top .li-sign-t { max-width: 108px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .li-hud .li-context { padding-right: 122px; }
+  .li-status .li-legend-label { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
+  .li-status .li-context, .li-status .li-metrics { gap: 6px; }
+}
+@media (max-width: 480px) {
+  .li-status .li-chip, .li-status .li-chip b { font-size: 12px; }
+  .li-status .li-metrics .li-chip { flex-wrap: wrap; gap: 0 3px; justify-content: center; }
+  .li-status .li-metrics .li-chip + .li-chip { padding-left: 5px; }
+  .li-status .li-context .li-sep { display: none; }
+  .li-status .li-context .li-legend { gap: 4px; }
 }

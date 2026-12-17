@@ -77,3 +77,17 @@
 @media(max-width:800px){.goals-summary-grid{grid-template-columns:minmax(0,1fr)}.goals-pagehead{align-items:flex-start;flex-direction:column}.goals-pagehead h1{font-size:28px}.goals-header-actions{gap:8px}.goals-four-lines>div{grid-template-columns:88px minmax(0,1fr);align-items:start;gap:8px;padding:5px 0}.goals-four-lines dd{white-space:normal;overflow-wrap:anywhere;font-size:17px}.goals-four-lines dt{font-size:15px}.goals-page .goals-dimension{padding:14px 16px 8px}.goals-summary-head h2{font-size:22px}}
 
 .app-shell.is-goals{background:#f7f8f3}.app-shell.is-goals aside a[aria-current=page]{background:#e6eddc;color:#305b38;border-color:#305b38}.goals-page .goals-dimension[data-scored=true]{border-color:#91aa83}
+
+
+.goals-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font-size: var(--hy-fs-meta);
+  color: var(--hy-muted);
+  font-variant-numeric: tabular-nums;
+}
+.goals-dates span { overflow-wrap: anywhere; }
+.goals-dates .is-expired { color: var(--hy-bad); }
+.goals-step-original summary { cursor: pointer; min-height: 44px; line-height: 44px; color: var(--hy-ai); }

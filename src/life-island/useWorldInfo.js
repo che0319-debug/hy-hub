@@ -23,7 +23,7 @@ export function useWorldInfo() {
     let alive = true
     const load = () => {
       lifeGoalsStore.refresh()
-      fetchAllMilestones().then(d => { if (alive) setTodos(Array.isArray(d) ? d : false) }).catch(() => { if (alive) setTodos(prev => prev || false) })
+      fetchAllMilestones({ requireComplete: true }).then(d => { if (alive) setTodos(Array.isArray(d) ? d : false) }).catch(() => { if (alive) setTodos(false) })
       fetchTodaySchedule().then(d => { if (alive) setEvents(d && !d.error && Array.isArray(d.events) ? d.events : false) }).catch(() => { if (alive) setEvents(prev => prev || false) })
     }
     load()
