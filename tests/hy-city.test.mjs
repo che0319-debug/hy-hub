@@ -30,7 +30,7 @@ import { heatEdges, trailSpots } from '../src/hy-city/scenes.mjs'
 import {
   dailyMapCandidates, dailyMapLabel, isoWeekId, resolveDailyMap, weeklyMapCandidates, weeklyMapLabel,
 } from '../src/hy-city/mapSlot.mjs'
-import { dayHasConflict, dayRhythm, domainHours, isFutureGap, weekBalance, weekRhythmLine } from '../src/hy-city/lifeStats.mjs'
+import { dayHasConflict, dayRhythm, domainHours, isFutureGap, weekBalance, weekDailyFreeHours, weekRhythmLine } from '../src/hy-city/lifeStats.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -456,9 +456,11 @@ test('地圖插槽依日期組候選路徑，無圖時退回新竹底圖標籤',
   assert.equal(edges.find(e => e.from === 'home' && e.to === 'lab' || e.from === 'lab' && e.to === 'home').count, 2)
   assert.match(dailyMapCandidates({ date: '2026-12-26', apiBase: 'https://example.test', baseUrl: '/' })[0], /daily-map\?date=2026-12-26/)
   assert.match(weeklyMapCandidates({ weekStart: '2026-12-21', apiBase: 'https://example.test', baseUrl: '/' })[0], /weekly-map\?week=2026-W52/)
-  assert.equal(dailyMapLabel('2026-12-26', false), '新竹日常底圖 · 待每日生圖')
-  assert.equal(dailyMapLabel('2026-12-26', true), '今日專屬地圖 · 12/26')
-  assert.equal(weeklyMapLabel(true), '本週專屬地圖')
+  assert.equal(dailyMapLabel('2026-12-26', false), '新竹・日常街景')
+  assert.equal(dailyMapLabel('2026-12-26', true), '新竹・今日街景')
+  assert.equal(dailyMapLabel('2026-12-25', true, { id: 'christmas', name: '聖誕／行憲' }), '🎄 耶誕街景')
+  assert.equal(weeklyMapLabel(true), '新竹・本週街景')
+  assert.equal(weeklyMapLabel(false), '新竹・日常街景')
 })
 
 test('生成地圖 404 或無圖時安靜退回，不丟例外', async () => {
@@ -471,12 +473,21 @@ test('生成地圖 404 或無圖時安靜退回，不丟例外', async () => {
   assert.equal(src, '')
 })
 
-test('21:30 後改夜間休息，探索空檔不再跨進深夜', () => {
+test('21:00 後改夜間休息，探索空檔不再跨進深夜', () => {
   const gaps = findExploreGaps([{ start: '19:00', end: '20:00', title: 'skin bar' }], '2026-12-26')
-  assert.equal(gaps.some(g => g.start >= '21:30'), false)
+  assert.equal(gaps.some(g => g.start >= '21:00'), false)
   const night = findNightRest('2026-12-26')
   assert.equal(night.label, '夜間休息段')
-  assert.equal(night.start, '21:30')
+  assert.equal(night.start, '21:00')
+})
+
+test('探索空檔只落在 09:00–21:00，晨間與深夜不推薦', () => {
+  const empty = findExploreGaps([], '2026-12-26')
+  assert.equal(empty.some(g => g.start < '09:00' || g.end > '21:00'), false)
+  assert.ok(empty.some(g => g.start === '09:00'))
+  const morning = findExploreGaps([{ start: '09:00', end: '10:00' }], '2026-12-23')
+  assert.equal(morning.some(g => g.start === '06:00' || g.start === '07:00'), false)
+  assert.equal(morning.some(g => g.start >= '21:00'), false)
 })
 
 test('日週節奏與衝突、未來空檔只用真實時數', () => {
@@ -497,6 +508,9 @@ test('日週節奏與衝突、未來空檔只用真實時數', () => {
   assert.equal(isFutureGap({ date: '2026-12-27', start: '10:00', end: '12:00' }, '2026-12-26', '12:00'), true)
   assert.equal(isFutureGap({ date: '2026-12-26', start: '10:00', end: '12:00' }, '2026-12-26', '17:45'), false)
   assert.equal(isFutureGap({ date: '2026-12-26', start: '19:00', end: '21:00' }, '2026-12-26', '17:45'), true)
+  assert.equal(isFutureGap({ date: '2026-12-26', start: '10:00', end: '13:00' }, '2026-12-26', '10:20'), true)
+  assert.equal(isFutureGap({ date: '2026-12-26', start: '10:00', end: '13:00' }, '2026-12-26', '10:40'), false)
+  assert.equal(weekDailyFreeHours({ freeH: 97.0 }, 7), 13.9)
 })
 
 test('四領域時數排除全天與超長事件，總和不超过可排時間', () => {

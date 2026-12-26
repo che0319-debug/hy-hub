@@ -55,7 +55,7 @@ export function formatMobileDate(ymd) {
 
 export function locationCapsule(landmarkName) {
   const place = String(landmarkName || '市政廳').trim() || '市政廳'
-  return `HY · 在${place}`
+  return `HY・在${place}`
 }
 
 export function hideGlobalBottomNav({ width, pathname } = {}) {

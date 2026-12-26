@@ -1,6 +1,6 @@
 // 金色 ? 空檔：平日連續空白 >= 2 小時、週末 >= 3 小時。只看 07:00–22:00。
-// 探索空檔（時間軸／行事曆推薦卡）看 06:00–21:30，連續空白 >= 1.5 小時。
-// 21:30 之後改為夜間休息段，不再跳出金色自由探索。
+// 探索空檔（時間軸／行事曆推薦卡）看 09:00–21:00，連續空白 >= 1.5 小時。
+// 06:00–09:00 屬晨間準備、21:00 之後屬夜間休息，兩端不產出金色推薦卡。
 import { hmToMin, isWeekend, minToHm } from './time.mjs'
 
 export const DAY_START = '07:00'
@@ -8,9 +8,9 @@ export const DAY_END = '22:00'
 export const WEEKDAY_GAP_MIN = 120
 export const WEEKEND_GAP_MIN = 180
 export const EXPLORE_GAP_MIN = 90
-export const EXPLORE_DAY_START = '06:00'
-export const EXPLORE_DAY_END = '21:30'
-export const NIGHT_REST_START = '21:30'
+export const EXPLORE_DAY_START = '09:00'
+export const EXPLORE_DAY_END = '21:00'
+export const NIGHT_REST_START = '21:00'
 export const NIGHT_REST_END = '24:00'
 
 export function gapThresholdMin(ymd) {

@@ -1,7 +1,10 @@
 // 每日／每週生成地圖插槽。無圖、404 或後端尚未串接時安靜退回新竹底圖。
 import { weekStartMonday } from './time.mjs'
 
-export const FALLBACK_MAP_LABEL = '新竹日常底圖 · 待每日生圖'
+export const FALLBACK_MAP_LABEL = '新竹・日常街景'
+export const DAILY_MAP_LABEL = '新竹・今日街景'
+export const WEEKLY_MAP_LABEL = '新竹・本週街景'
+export const CHRISTMAS_MAP_LABEL = '🎄 耶誕街景'
 
 export function isoWeekId(ymd) {
   const [y, m, d] = String(ymd || '').split('-').map(Number)
@@ -14,13 +17,21 @@ export function isoWeekId(ymd) {
   return `${date.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
 }
 
-export function dailyMapLabel(ymd, generated) {
-  if (!generated) return FALLBACK_MAP_LABEL
-  return `今日專屬地圖 · ${String(ymd || '').slice(5).replace('-', '/')}`
+export function festivalMapLabel(festival) {
+  if (!festival) return ''
+  if (festival.id === 'christmas' || /聖誕|耶誕/.test(String(festival.name || ''))) return CHRISTMAS_MAP_LABEL
+  if (festival.name) return `新竹・${festival.name}街景`
+  return ''
 }
 
-export function weeklyMapLabel(generated) {
-  return generated ? '本週專屬地圖' : FALLBACK_MAP_LABEL
+export function dailyMapLabel(ymd, generated, festival = null) {
+  if (!generated) return FALLBACK_MAP_LABEL
+  return festivalMapLabel(festival) || DAILY_MAP_LABEL
+}
+
+export function weeklyMapLabel(generated, festival = null) {
+  if (!generated) return FALLBACK_MAP_LABEL
+  return festivalMapLabel(festival) || WEEKLY_MAP_LABEL
 }
 
 export function dailyMapCandidates({ date, apiBase = '', baseUrl = '/' } = {}) {

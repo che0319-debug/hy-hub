@@ -1,5 +1,5 @@
 // 手機行事曆：四曆篩選、週一切換、直向時間軸。
-import { addDays, weekStartMonday, weekdayUtc } from './time.mjs'
+import { addDays, formatSpanTime, isPointTime, weekStartMonday, weekdayUtc } from './time.mjs'
 import { lifeDomainOf, LIFE_DOMAINS } from './filters.mjs'
 import { landmarkById } from './landmarks.mjs'
 import { personById } from './cast.mjs'
@@ -50,6 +50,9 @@ export function buildVerticalTimeline({
       id: event.id || `${event.start}-${event.title}`,
       start: event.start,
       end: event.end,
+      timeLabel: formatSpanTime(event.start, event.end),
+      point: isPointTime(event.start, event.end) || !!event.lifeLog,
+      lifeLog: !!event.lifeLog,
       title: event.title,
       domain: lifeDomainOf(event),
       landmark: event.landmark,

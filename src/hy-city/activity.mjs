@@ -1,6 +1,6 @@
 // 把島上活動流轉成 HY City 的 ! 通知。失敗時不塞示範動態。
 import { activityIdOf, bubbleText, normalizeActivity } from '../life-island/islandActivity.mjs'
-import { cityBots, personById } from './cast.mjs'
+import { MAP_RESIDENTS, cityBots, personById } from './cast.mjs'
 import { landmarkById } from './landmarks.mjs'
 
 export function emptyActivity({ offline = false } = {}) {
@@ -103,4 +103,33 @@ function suggestFor(botId) {
 
 export function pingBotForLandmark(landmarkId) {
   return landmarkById(landmarkId).bot
+}
+
+export function pickVisibleMapBots({
+  events = [],
+  activity = null,
+  pingIds = [],
+  limit = 3,
+  showAll = false,
+} = {}) {
+  if (showAll) return [...MAP_RESIDENTS]
+  const scores = new Map()
+  const bump = (id, n) => {
+    if (!id || id === 'hy' || !MAP_RESIDENTS.includes(id)) return
+    scores.set(id, (scores.get(id) || 0) + n)
+  }
+  for (const ev of Array.isArray(events) ? events : []) {
+    if (!ev || ev.allDay) continue
+    bump(ev.bot, 3)
+    const homeBot = landmarkById(ev.landmark).bot
+    bump(homeBot, 2)
+  }
+  for (const bot of cityBots()) {
+    if (botHasPing(activity, bot.id)) bump(bot.id, 4)
+  }
+  for (const lm of pingIds || []) bump(landmarkById(lm).bot, 2)
+  return [...scores.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, Math.max(0, Math.min(3, limit)))
+    .map(([id]) => id)
 }

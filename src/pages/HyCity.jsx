@@ -314,7 +314,10 @@ export default function HyCity() {
     () => withoutEmptySlots(eventsOn(weekEvents, addDays(today, 1))),
     [weekEvents, today],
   )
-  const gaps = useMemo(() => findExploreGaps(dayEvents, pickedDate), [dayEvents, pickedDate])
+  const gaps = useMemo(
+    () => findExploreGaps(dayEvents, pickedDate).filter(g => isFutureGap(g, today, hm)),
+    [dayEvents, pickedDate, today, hm],
+  )
   const nightRest = useMemo(() => findNightRest(pickedDate), [pickedDate])
   const dayHighlights = useMemo(() => highlightEvents(dayEvents).filter(e => !e.allDay), [dayEvents])
   const autoHero = heroAt(dayEvents, pickedDate === today ? hm : '12:00')
@@ -408,8 +411,8 @@ export default function HyCity() {
   const rhythmGaps = useMemo(() => weekRhythmGaps(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const facetCounts = useMemo(() => weekFacetCounts(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const weekGaps = useMemo(
-    () => weekDays.flatMap(day => findExploreGaps(dayRows(day), day)),
-    [weekEvents, drafts, today],
+    () => weekDays.flatMap(day => findExploreGaps(dayRows(day), day)).filter(g => isFutureGap(g, today, hm)),
+    [weekEvents, drafts, today, hm],
   )
   const calGaps = useMemo(
     () => calDays.flatMap(day => findExploreGaps(dayRows(day), day)).filter(g => isFutureGap(g, today, hm) && !skippedGaps.includes(g.id)),
@@ -758,6 +761,7 @@ export default function HyCity() {
         chatBubbles={chatBubbles}
         wishes={wishes}
         lifeLogs={lifeLogs}
+        activity={activity}
         dayHero={dayHero}
         dayTrail={dayTrail}
         dayStops={dayStops}
@@ -893,7 +897,7 @@ export default function HyCity() {
             pingIds={pingIds}
             wishPin={wishPin}
             expression={mood.expression}
-            walking={pickedDate === today}
+            walking={pickedDate === today && !!dayHero.moving}
             mapKind="day"
             mapDate={pickedDate}
             visitedIds={dayVisited}
@@ -955,6 +959,7 @@ export default function HyCity() {
               mapKind="week"
               mapDate={weekPickedDay || weekStart}
               weekStart={weekStart}
+              festival={festival}
               visitedIds={weekVisited}
               heatEdges={weekHeat}
               highlightTrail={weekPickedDay ? weekTrail : null}
