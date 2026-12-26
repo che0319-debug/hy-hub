@@ -34,12 +34,18 @@ export default function AdventureTimeline({
                 <span className="hc-gapchip">自由探索 {node.hours}h</span>
               </button>
             ) : (
-              <button type="button" className="hc-adv-quest" data-k={node.event.landmark} onClick={() => onPickEvent?.(node.event)}>
+              <button type="button" className={'hc-adv-quest' + (node.event.lifeLog ? ' is-log' : '')} data-k={node.event.landmark} onClick={() => onPickEvent?.(node.event)}>
                 <span className="hc-adv-badge" data-k={node.event.landmark}>{node.glyph}</span>
                 <span className="hc-adv-scroll">
                   <i>{node.event.start}</i>
-                  <b>{landmarkById(node.event.landmark).short}</b>
-                  <em>{node.event.title}{node.extras?.length ? ` 等 ${node.extras.length + 1} 件` : ''}</em>
+                  {node.event.lifeLog ? (
+                    <small className="hc-logbadge">{node.event.botName || 'Bot'} · {node.event.title}</small>
+                  ) : (
+                    <>
+                      <b>{landmarkById(node.event.landmark).short}</b>
+                      <em>{node.event.title}{node.extras?.length ? ` 等 ${node.extras.length + 1} 件` : ''}</em>
+                    </>
+                  )}
                 </span>
               </button>
             )}

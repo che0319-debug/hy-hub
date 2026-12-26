@@ -5,6 +5,8 @@ import PixelPortrait from './PixelPortrait'
 
 const MAP_SRC = `${import.meta.env.BASE_URL}hy-city/map-base.jpg`
 
+export { MAP_SRC }
+
 function standOf(id) {
   const lm = landmarkById(id)
   return lm.stand || lm.label
@@ -39,7 +41,7 @@ function heroBubble(hero) {
 export default function CityMap({
   hero, trail, trailStops = [], weather, festival, selected, compact = false,
   visitCounts = null, pingIds = [], wishPin = null, expression = 'happy',
-  walking = false, onPickLandmark, onPickBot, onPickPing,
+  walking = false, onPickLandmark, onPickBot, onPickPing, mapSrc = null,
 }) {
   const raining = !!weather?.raining
   const pingSet = new Set(pingIds || [])
@@ -76,7 +78,7 @@ export default function CityMap({
 
   return (
     <div className={'hc-map' + (compact ? ' is-mini' : '') + (raining ? ' is-rain' : '')} role="application" aria-label="HY City 等角地圖">
-      <img className="hc-map-base" src={MAP_SRC} alt="" />
+      <img className="hc-map-base" src={mapSrc || MAP_SRC} alt="" />
       {raining && <div className="hc-rain" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ left: `${(i * 17) % 100}%`, animationDelay: `${(i % 6) * 0.18}s` }} />)}</div>}
       {festival && !compact && <div className="hc-fest">{festival.name}</div>}
       <svg className="hc-paths" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">

@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import '../hy-city/hy-city.css'
-import { fetchIslandActivity, fetchWeekSchedule } from '../api'
+import {
+  deleteWishlist, fetchDailyBrief, fetchDailyMapUrl, fetchIslandActivity, fetchLifeLog,
+  fetchRecommendations, fetchWeekSchedule, fetchWeeklyMapUrl, fetchWishlist,
+  patchWishlist, postCalendarApprove, postLifeLog, postWishlist,
+} from '../api'
 import CityMap from '../hy-city/CityMap'
 import PixelPortrait, { PlaceIcon } from '../hy-city/PixelPortrait'
 import AdventureTimeline from '../hy-city/AdventureTimeline'
+import MiniChat from '../hy-city/MiniChat'
+import ApproveDialog from '../hy-city/ApproveDialog'
 import { personById } from '../hy-city/cast.mjs'
 import { HEAL_CARDS, LANDMARKS, landmarkById } from '../hy-city/landmarks.mjs'
 import { findExploreGaps } from '../hy-city/gaps.mjs'
@@ -17,8 +23,7 @@ import {
 } from '../hy-city/wishlist.mjs'
 import { detectFestival } from '../hy-city/festivals.mjs'
 import { loadHsinchuWeather, fallbackWeather } from '../hy-city/weather.mjs'
-import { commandReply, heroMood } from '../hy-city/mood.mjs'
-import { parseHeroCommand } from '../hy-city/commands.mjs'
+import { heroMood } from '../hy-city/mood.mjs'
 import { buildDailyRecap } from '../hy-city/recap.mjs'
 import {
   botTalk, cityActivityFromPayload, emptyActivity, nearbyBots, pickMapPings, pingBotForLandmark,
@@ -33,6 +38,18 @@ import {
   pendingRecIds, recStatus, saveRecSuggestion,
 } from '../hy-city/recReview.mjs'
 import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiYmd, weekStartMonday, weekdayUtc } from '../hy-city/time.mjs'
+import {
+  LIFE_LOG_POLL_MS, applyLifeLogDelta, buildBlankEveningPayload, buildUserNotePayload,
+  fuseTimelineEvents, latestLifeLogStamp, lifeLogHeat, lifeLogsOn, mergeHeat, normalizeLifeLogPayload,
+} from '../hy-city/lifeLog.mjs'
+import { briefLinesFromPayload, pickDigestView, pickRecSource, recsFromPayload } from '../hy-city/digest.mjs'
+import { isoWeekKey } from '../hy-city/isoWeek.mjs'
+import { revokeObjectUrl } from '../hy-city/mapBlob.mjs'
+import { visibleWishes, wishFromRemote, wishToRemote } from '../hy-city/wishlistRemote.mjs'
+import { approveRequestBody, buildApproveDraft } from '../hy-city/calendarApprove.mjs'
+import {
+  buildMiniChatBubbles, cacheShortAnswer, chipNeedsText, isCacheQuestion,
+} from '../hy-city/miniChat.mjs'
 
 const MODES = [
   { id: 'day', label: '日景' },
@@ -42,6 +59,7 @@ const MODES = [
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
 const HOURS = Array.from({ length: 13 }, (_, i) => 9 + i)
 const SKIP_KEY = 'hy_city_gap_skip_v1'
+const BLANK_KEY = 'hy_city_blank_evening_v1'
 
 function store() {
   try { return window.localStorage } catch { return null }
@@ -66,6 +84,14 @@ function saveSkip(s, ids) {
   try { s?.setItem?.(SKIP_KEY, JSON.stringify(ids)) } catch { /* 無痕略過 */ }
 }
 
+function loadBlank(s) {
+  try { return JSON.parse(s?.getItem?.(BLANK_KEY) || '{}') || {} } catch { return {} }
+}
+
+function saveBlank(s, map) {
+  try { s?.setItem?.(BLANK_KEY, JSON.stringify(map || {})) } catch { /* 無痕略過 */ }
+}
+
 function visibleRows(events, drafts, ymd) {
   return withoutEmptySlots(mergeDraftsIntoDay(eventsOn(events, ymd), drafts, ymd))
 }
@@ -82,6 +108,7 @@ export default function HyCity() {
   const [offline, setOffline] = useState(false)
   const [loading, setLoading] = useState(true)
   const [wishes, setWishes] = useState([])
+  const [wishOffline, setWishOffline] = useState(false)
   const [drafts, setDrafts] = useState([])
   const [heroOverride, setHeroOverride] = useState(null)
   const [dialog, setDialog] = useState(null)
@@ -98,18 +125,35 @@ export default function HyCity() {
   const [recState, setRecState] = useState(() => loadRecState(store()))
   const [recNote, setRecNote] = useState('')
   const [suggestOpen, setSuggestOpen] = useState(false)
+  const [lifeLogs, setLifeLogs] = useState([])
+  const [lifeStamp, setLifeStamp] = useState('')
+  const [briefLive, setBriefLive] = useState(null)
+  const [recsLive, setRecsLive] = useState(null)
+  const [mapUrl, setMapUrl] = useState(null)
+  const [weekMapUrl, setWeekMapUrl] = useState(null)
+  const [approveDraft, setApproveDraft] = useState(null)
+  const [approveBusy, setApproveBusy] = useState(false)
+  const [approveError, setApproveError] = useState('')
+  const [approveSuccess, setApproveSuccess] = useState(null)
+  const [chatSpeaker, setChatSpeaker] = useState('hy')
+  const [pendingChip, setPendingChip] = useState(null)
+  const [chatNotes, setChatNotes] = useState([])
+  const [chatAnswers, setChatAnswers] = useState([])
+  const [chatStatus, setChatStatus] = useState('')
+  const [blankEvenings, setBlankEvenings] = useState(() => loadBlank(store()))
   const festival = detectFestival(today)
   const season = seasonCapsule(today, festival)
   const weekStart = weekStartMonday(today)
+  const weekKey = isoWeekKey(today)
 
   useEffect(() => {
     const s = store()
     autoReturnUnfinished(s, today)
-    setWishes(loadWishlist(s))
     setDrafts(loadDrafts(s))
     setPrimaryMap(loadPrimaryMap(s))
     setSkippedGaps(loadSkip(s))
     setRecState(loadRecState(s))
+    setBlankEvenings(loadBlank(s))
   }, [today])
 
   useEffect(() => {
@@ -117,27 +161,80 @@ export default function HyCity() {
     return () => clearInterval(tick)
   }, [])
 
+  async function loadWeek({ refresh = false } = {}) {
+    const weekRes = await fetchWeekSchedule({ start: weekStart, days: 14, refresh })
+    const rows = normalizeWeekPayload(weekRes)
+    if (rows) {
+      setWeekEvents(rows)
+      setOffline(false)
+      const end = weekRes?.week_end || ''
+      setHorizonPartial(!end || end < addDays(today, 7))
+    } else {
+      setWeekEvents([])
+      setOffline(true)
+      setHorizonPartial(true)
+    }
+    return weekRes
+  }
+
+  async function loadWishes() {
+    try {
+      const payload = await fetchWishlist()
+      const remote = (payload.items || []).map(wishFromRemote).filter(Boolean)
+      setWishes(visibleWishes(remote))
+      setWishOffline(false)
+    } catch {
+      setWishes(loadWishlist(store()))
+      setWishOffline(true)
+    }
+  }
+
+  async function loadLifeLogs({ incremental = false } = {}) {
+    const payload = await fetchLifeLog({
+      from: weekStart,
+      to: addDays(weekStart, 13),
+      since: incremental ? lifeStamp : '',
+    })
+    const incoming = normalizeLifeLogPayload(payload)
+    if (incremental) {
+      setLifeLogs(prev => {
+        const next = applyLifeLogDelta(prev, incoming)
+        return next.changed ? next.items : prev
+      })
+    } else {
+      setLifeLogs(incoming)
+    }
+    const stamp = latestLifeLogStamp(incremental ? [...lifeLogs, ...incoming] : incoming)
+    if (stamp) setLifeStamp(stamp)
+  }
+
+  async function loadDigests(date = pickedDate) {
+    try {
+      const brief = await fetchDailyBrief({ date })
+      setBriefLive(brief?.missing ? null : brief)
+    } catch {
+      setBriefLive(null)
+    }
+    try {
+      const recs = await fetchRecommendations({ date })
+      setRecsLive(recs?.missing ? null : recs)
+    } catch {
+      setRecsLive(null)
+    }
+  }
+
   useEffect(() => {
     let alive = true
     loadHsinchuWeather({ storage: window.sessionStorage }).then(w => { if (alive) setWeather(w) })
     Promise.allSettled([
-      fetchWeekSchedule({ start: weekStart, days: 14 }),
+      loadWeek(),
       fetchIslandActivity(),
+      loadWishes(),
+      loadLifeLogs(),
+      loadDigests(today),
     ]).then(([weekRes, actRes]) => {
       if (!alive) return
-      if (weekRes.status === 'fulfilled') {
-        const rows = normalizeWeekPayload(weekRes.value)
-        if (rows) {
-          setWeekEvents(rows)
-          setOffline(false)
-          const end = weekRes.value?.week_end || ''
-          setHorizonPartial(!end || end < addDays(today, 7))
-        } else {
-          setWeekEvents([])
-          setOffline(true)
-          setHorizonPartial(true)
-        }
-      } else {
+      if (weekRes.status !== 'fulfilled') {
         setWeekEvents([])
         setOffline(true)
         setHorizonPartial(true)
@@ -145,9 +242,56 @@ export default function HyCity() {
       if (actRes.status === 'fulfilled') setActivity(cityActivityFromPayload(actRes.value))
       else setActivity(emptyActivity({ offline: true }))
       setLoading(false)
-    })
+    }).catch(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [today, weekStart])
+
+  useEffect(() => {
+    loadDigests(pickedDate)
+  }, [pickedDate])
+
+  useEffect(() => {
+    const tick = setInterval(() => {
+      loadLifeLogs({ incremental: true }).catch(() => {})
+    }, LIFE_LOG_POLL_MS)
+    return () => clearInterval(tick)
+  }, [lifeStamp, weekStart])
+
+  useEffect(() => {
+    let alive = true
+    let current = null
+    fetchDailyMapUrl(pickedDate).then(result => {
+      if (!alive) {
+        revokeObjectUrl(result.url)
+        return
+      }
+      current = result.url
+      setMapUrl(result.fallback ? null : result.url)
+    }).catch(() => { if (alive) setMapUrl(null) })
+    return () => {
+      alive = false
+      revokeObjectUrl(current)
+      setMapUrl(null)
+    }
+  }, [pickedDate])
+
+  useEffect(() => {
+    let alive = true
+    let current = null
+    fetchWeeklyMapUrl(weekKey).then(result => {
+      if (!alive) {
+        revokeObjectUrl(result.url)
+        return
+      }
+      current = result.url
+      setWeekMapUrl(result.fallback ? null : result.url)
+    }).catch(() => { if (alive) setWeekMapUrl(null) })
+    return () => {
+      alive = false
+      revokeObjectUrl(current)
+      setWeekMapUrl(null)
+    }
+  }, [weekKey])
 
   const dayEvents = useMemo(
     () => visibleRows(weekEvents, drafts, pickedDate),
@@ -156,6 +300,10 @@ export default function HyCity() {
   const todayEvents = useMemo(
     () => visibleRows(weekEvents, drafts, today),
     [weekEvents, drafts, today],
+  )
+  const timelineEvents = useMemo(
+    () => fuseTimelineEvents(dayEvents, lifeLogs, pickedDate),
+    [dayEvents, lifeLogs, pickedDate],
   )
   const tomorrowEvents = useMemo(
     () => withoutEmptySlots(eventsOn(weekEvents, addDays(today, 1))),
@@ -168,11 +316,20 @@ export default function HyCity() {
   const hero = heroOverride || autoHero
   const mood = heroMood({ events: dayEvents, gaps, hm, festival, weather })
   const matched = matchWishToGap(wishes, gaps[0])
-  const recap = buildDailyRecap({
+  const recapFallback = buildDailyRecap({
     events: todayEvents,
     tomorrowEvents,
     activity,
     today,
+  })
+  const briefView = pickDigestView({
+    liveLines: briefLinesFromPayload(briefLive),
+    fallbackLines: recapFallback,
+    liveOk: !!briefLive,
+  })
+  const recSource = pickRecSource({
+    liveItems: recsFromPayload(recsLive),
+    liveOk: !!recsLive,
   })
   const nearby = nearbyBots(activity, hero.landmark).filter(b => b.id !== 'hy')
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -185,8 +342,8 @@ export default function HyCity() {
       const ids = new Set(highlightEvents(dayRows(day)).filter(e => !e.allDay).map(e => e.landmark).filter(Boolean))
       for (const id of ids) counts[id] = (counts[id] || 0) + 1
     }
-    return counts
-  }, [weekEvents, drafts, today])
+    return mergeHeat(counts, lifeLogHeat(lifeLogs, weekDays))
+  }, [weekEvents, drafts, today, lifeLogs])
   const pingIds = useMemo(() => pickMapPings(activity, highlightEvents(todayEvents), 2), [activity, todayEvents])
   const domainDates = mode === 'day' ? [pickedDate] : weekDays
   const domains = useMemo(
@@ -203,15 +360,23 @@ export default function HyCity() {
     () => weekDays.flatMap(day => findExploreGaps(dayRows(day), day)),
     [weekEvents, drafts, today],
   )
-  const recByGapId = useMemo(
-    () => assignGapRecommendations(weekGaps, { wishes, rhythmGaps, facetCounts }),
-    [weekGaps, wishes, rhythmGaps, facetCounts],
-  )
+  const recByGapId = useMemo(() => {
+    const assigned = assignGapRecommendations(weekGaps, { wishes, rhythmGaps, facetCounts })
+    const live = recsFromPayload(recsLive)
+    if (!live.length) return assigned
+    const next = { ...assigned }
+    weekGaps.forEach((gap, i) => {
+      const liveRec = live[i] || live.find(item => item.start && item.start === gap.start)
+      if (liveRec) next[gap.id] = { ...liveRec, live: true }
+    })
+    return next
+  }, [weekGaps, wishes, rhythmGaps, facetCounts, recsLive])
   const recOrder = weekGaps.map(g => g.id)
   const pendingIds = pendingRecIds(recOrder, recState)
   const visiblePendingId = pendingIds.find(id => {
     const gap = weekGaps.find(g => g.id === id)
     const start = hmToMin(gap?.start)
+    if (blankEvenings[gap?.date] && start != null && start >= 18 * 60) return false
     return start != null && start >= 9 * 60 && start < 22 * 60
   }) || pendingIds[0] || null
   const selectedRecId = openRec && (recStatus(recState, openRec) !== 'cancelled') ? openRec : visiblePendingId
@@ -219,44 +384,100 @@ export default function HyCity() {
   const selectedRec = selectedRecId ? (recByGapId[selectedRecId] || recState[selectedRecId]?.rec) : null
   const selectedDetail = buildRecDetail({ gap: selectedGap, rec: selectedRec, rhythmGaps })
   const wishPin = wishFocus ? landmarkById(wishFocus.landmark).id : null
+  const chatSpeakers = useMemo(() => {
+    const ids = ['hy', landmarkById(selectedLm).bot, ...lifeLogsOn(lifeLogs, pickedDate).map(item => item.bot)]
+    const uniq = [...new Set(ids.filter(Boolean))]
+    return uniq.map(id => ({ id, name: personById(id)?.name || id }))
+  }, [selectedLm, lifeLogs, pickedDate])
+  const chatBubbles = useMemo(() => buildMiniChatBubbles({
+    speaker: chatSpeaker,
+    lifeLogs: lifeLogsOn(lifeLogs, pickedDate),
+    briefLines: briefView.lines,
+    briefSource: briefView.source,
+    localNotes: chatNotes,
+    answers: chatAnswers,
+  }), [chatSpeaker, lifeLogs, pickedDate, briefView, chatNotes, chatAnswers])
 
   function refreshLocal() {
     const s = store()
-    setWishes(loadWishlist(s))
     setDrafts(loadDrafts(s))
+    if (wishOffline) setWishes(loadWishlist(s))
   }
 
   function cheerUp(text) {
     setCheer(text)
   }
 
+  async function refreshAll() {
+    setLoading(true)
+    try {
+      await Promise.allSettled([
+        loadWeek({ refresh: true }),
+        loadWishes(),
+        loadLifeLogs(),
+        loadDigests(pickedDate),
+      ])
+    } finally {
+      setLoading(false)
+    }
+  }
+
   function goLandmark(id, action) {
     setSelectedLm(id)
+    setChatSpeaker(landmarkById(id).bot || 'hy')
     setHeroOverride({ landmark: id, action: action || landmarkById(id).hint, moving: false })
     touchLandmark(store(), today, id)
     if (id === 'care') saveDayLog(store(), today, { ...loadDayLog(store(), today), food: '有好好吃飯' })
     cheerUp('這一小步很剛好。')
   }
 
-  function submitCommand(asWish) {
-    const text = input.trim()
-    if (!text) return
-    const parsed = parseHeroCommand(text)
-    if (asWish || parsed?.type === 'wish') {
-      addWish(store(), { title: parsed?.title || text, minutes: parsed?.minutes || 60, category: 'life', landmark: parsed?.landmark })
-      refreshLocal()
-      setDialog({ kind: 'hero', line: commandReply({ type: 'wish', title: parsed?.title || text }, weather) })
-    } else if (parsed) {
-      goLandmark(parsed.landmark, parsed.action)
-      setDialog({ kind: 'hero', line: commandReply(parsed, weather) })
+  async function persistWish(input) {
+    const title = String(input?.title || '').trim()
+    if (!title) return
+    if (!wishOffline) {
+      try {
+        await postWishlist(wishToRemote(input))
+        await loadWishes()
+        return
+      } catch {
+        setWishOffline(true)
+      }
     }
-    setInput('')
+    addWish(store(), input)
+    setWishes(loadWishlist(store()))
+  }
+
+  async function persistRemoveWish(id) {
+    if (!wishOffline) {
+      try {
+        await deleteWishlist(id)
+        await loadWishes()
+        return
+      } catch {
+        setWishOffline(true)
+      }
+    }
+    removeWish(store(), id)
+    setWishes(loadWishlist(store()))
+  }
+
+  async function persistWishStatus(id, status) {
+    if (!wishOffline && id) {
+      try {
+        await patchWishlist(id, { status })
+        await loadWishes()
+        return
+      } catch {
+        setWishOffline(true)
+      }
+    }
   }
 
   function openBot(botId) {
     if (!botId || botId === 'hy') return
     const talk = botTalk(botId, activity)
     touchBot(store(), today, botId)
+    setChatSpeaker(botId)
     setRpg({ botId, ...talk })
     setDialog(null)
   }
@@ -275,6 +496,7 @@ export default function HyCity() {
       landmark: suggest.landmark,
       wishId: suggest.wishId || suggest.id || null,
     })
+    persistWishStatus(suggest.wishId || suggest.id, 'scheduled')
     refreshLocal()
     goLandmark(suggest.landmark, suggest.title)
     setRpg(null)
@@ -295,20 +517,38 @@ export default function HyCity() {
   }
 
   function agreeRec(day, gap, rec) {
-    addDraft(store(), {
-      title: rec.title,
-      date: day,
-      start: gap.start,
-      durationMin: rec.minutes,
-      landmark: rec.landmark,
-      status: 'confirmed',
-    })
-    refreshLocal()
     const detail = buildRecDetail({ gap, rec, rhythmGaps })
-    const state = markRecAgreed(store(), gap.id, { gap, rec, detail })
-    setRecState(state)
+    setApproveDraft(buildApproveDraft({ gap: { ...gap, date: day }, rec: { ...rec, reason: detail?.reason } }))
+    setApproveError('')
+    setApproveSuccess(null)
     setOpenRec(gap.id)
-    cheerUp(`已同意「${rec.title}」，排進本機確認行程。`)
+  }
+
+  async function confirmApprove() {
+    if (!approveDraft) return
+    setApproveBusy(true)
+    setApproveError('')
+    try {
+      const result = await postCalendarApprove(approveRequestBody(approveDraft))
+      const state = markRecAgreed(store(), selectedRecId, { gap: selectedGap, rec: selectedRec, detail: selectedDetail })
+      setRecState(state)
+      addDraft(store(), {
+        title: approveDraft.title,
+        date: approveDraft.date,
+        start: approveDraft.start_time,
+        durationMin: selectedRec?.minutes,
+        landmark: selectedRec?.landmark,
+        status: 'confirmed',
+      })
+      refreshLocal()
+      await loadWeek({ refresh: true })
+      setApproveSuccess(result)
+      cheerUp('已寫入個人主曆。')
+    } catch (err) {
+      setApproveError(err?.message || '寫入主曆失敗，請稍後再試。')
+    } finally {
+      setApproveBusy(false)
+    }
   }
 
   function submitRecSuggestion() {
@@ -319,11 +559,83 @@ export default function HyCity() {
     setSuggestOpen(false)
   }
 
-  const dialogProps = {
-    mood, weather, dialog, input, setInput, submitCommand, cheer, drafts, pickedDate, today,
-    onComplete: d => { completeDraft(store(), d.id); const logNow = loadDayLog(store(), today); saveDayLog(store(), today, { ...logNow, wishesDone: [...logNow.wishesDone, d.title] }); refreshLocal(); cheerUp('完成了，記上一筆。') },
-    onReturn: d => { returnDraftToWishlist(store(), d.id); refreshLocal(); setDialog({ kind: 'hero', line: '已回到許願箱，等下一個合適空檔。' }) },
+  function askMiniChat() {
+    const text = input.trim()
+    if (!text) return
+    if (isCacheQuestion(text)) {
+      const line = cacheShortAnswer({
+        question: text,
+        gaps,
+        recs: Object.values(recByGapId),
+        rhythmGaps,
+      })
+      setChatAnswers(prev => [...prev, { id: `ans-${Date.now()}`, botId: chatSpeaker, name: personById(chatSpeaker)?.name || 'HY', text: line, kind: 'answer' }])
+      setInput('')
+      return
+    }
+    setChatStatus('可以按「記一句感想」或「加入許願」，確認後才會寫入。')
   }
+
+  function pickChip(chipId) {
+    if (chipNeedsText(chipId) && !input.trim()) {
+      setChatStatus('先在輸入框寫一句，再按確認。')
+      return
+    }
+    setPendingChip(chipId)
+    setChatStatus('')
+  }
+
+  async function confirmChip() {
+    const chip = pendingChip
+    const text = input.trim()
+    setPendingChip(null)
+    try {
+      if (chip === 'note') {
+        const saved = await postLifeLog(buildUserNotePayload({
+          text, date: pickedDate, time: hm, landmark: selectedLm,
+        }))
+        const item = normalizeLifeLogPayload({ items: [saved] })[0]
+        if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
+        setChatNotes(prev => [...prev, { id: `note-${Date.now()}`, botId: 'hy', name: 'HY', text, kind: 'note' }])
+        setChatStatus('已寫入生活日記。')
+      } else if (chip === 'wish') {
+        await persistWish({ title: text, minutes: 45, landmark: selectedLm })
+        setChatStatus(wishOffline ? '已存在本機許願清單。' : '已加入許願清單。')
+      } else if (chip === 'blank') {
+        const saved = await postLifeLog(buildBlankEveningPayload({ date: pickedDate, time: '20:00' }))
+        const item = normalizeLifeLogPayload({ items: [saved] })[0]
+        if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
+        const next = { ...blankEvenings, [pickedDate]: true }
+        setBlankEvenings(next)
+        saveBlank(store(), next)
+        const evening = weekGaps.filter(g => g.date === pickedDate && (hmToMin(g.start) ?? 0) >= 18 * 60)
+        let state = recState
+        for (const gap of evening) state = markRecCancelled(store(), gap.id)
+        setRecState(state)
+        setChatStatus('今晚已留空，晚間推薦先保留。')
+      }
+      setInput('')
+    } catch (err) {
+      setChatStatus(err?.message || '寫入失敗，請稍後再試。')
+    }
+  }
+
+  const miniChat = (
+    <MiniChat
+      speaker={chatSpeaker}
+      speakers={chatSpeakers}
+      bubbles={chatBubbles}
+      input={input}
+      setInput={setInput}
+      pendingChip={pendingChip}
+      onPickSpeaker={setChatSpeaker}
+      onChip={pickChip}
+      onConfirmChip={confirmChip}
+      onCancelChip={() => setPendingChip(null)}
+      onAsk={askMiniChat}
+      status={chatStatus || cheer}
+    />
+  )
 
   return (
     <div className="hc-page">
@@ -346,23 +658,26 @@ export default function HyCity() {
         <div className="hc-status-right">
           <span className="hc-weatherpill">新竹 {weather.temp != null ? `${Math.round(weather.temp)}°` : '—'} · {weather.label}</span>
           {season && <span className="hc-festpill">{season}</span>}
+          <button type="button" className="hc-btn" onClick={refreshAll}>重新整理</button>
         </div>
       </header>
 
-      {(offline || loading) && (
-        <p className="hc-offline" role="status">{loading ? '正在讀取本週行程…' : '未連線'}</p>
+      {(offline || loading || wishOffline) && (
+        <p className="hc-offline" role="status">
+          {loading ? '正在讀取本週行程…' : (wishOffline ? '離線本機模式' : '未連線')}
+        </p>
       )}
 
       {mode === 'day' && (
         <section className="hc-card hc-timeline-bar">
           <div className="hy-card-head hc-adv-head"><h2 className="hc-title">今日冒險路線</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
           <AdventureTimeline
-            events={dayEvents}
+            events={timelineEvents}
             gaps={gaps.filter(g => !skippedGaps.includes(g.id))}
             hm={pickedDate === today ? hm : '12:00'}
             isToday={pickedDate === today}
             onPickGap={gap => draftSuggest(matched || HEAL_CARDS[2], gap)}
-            onPickEvent={ev => setDialog({ kind: 'hero', line: `${ev.start} ${ev.title}` })}
+            onPickEvent={ev => setDialog({ kind: 'hero', line: `${ev.start} ${ev.title}${ev.note ? `。${ev.note}` : ''}` })}
           />
         </section>
       )}
@@ -399,7 +714,8 @@ export default function HyCity() {
             wishPin={wishPin}
             expression={mood.expression}
             walking={pickedDate === today}
-            onPickLandmark={id => { setSelectedLm(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
+            mapSrc={mapUrl}
+            onPickLandmark={id => { setSelectedLm(id); setChatSpeaker(landmarkById(id).bot || 'hy'); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
             onPickBot={openBot}
             onPickPing={openPing}
           />
@@ -407,8 +723,9 @@ export default function HyCity() {
             <section className="hc-card hc-recap is-evening">
               <div className="hy-card-head">
                 <h2 className="hc-title">今日 3 行小報</h2>
+                <span className={'hc-src-tag' + (briefView.source === 'live' ? ' is-live' : '')}>{briefView.label}</span>
               </div>
-              <ol className="hc-recap-lines">{recap.map(line => <li key={line}>{line}</li>)}</ol>
+              <ol className="hc-recap-lines">{briefView.lines.map(line => <li key={line}>{line}</li>)}</ol>
             </section>
 
             <section className="hc-card">
@@ -422,7 +739,7 @@ export default function HyCity() {
                 ))}
                 {nearby.length === 0 && <p className="hy-note">這一站暫時沒有附近的 Bot。</p>}
               </div>
-              <h3 className="hc-subtitle">許願清單</h3>
+              <h3 className="hc-subtitle">許願清單 {wishOffline ? '· 離線本機模式' : ''}</h3>
               {wishes.length === 0 && <p className="hy-note">還沒有許願。想到再加就好。</p>}
               {wishes.map(w => (
                 <button key={w.id} type="button" className={'hc-wishrow' + (wishFocus?.id === w.id ? ' is-on' : '')} onClick={() => setWishFocus(w)}>
@@ -433,7 +750,7 @@ export default function HyCity() {
                 <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(wishFocus, gaps[0])}>試排進本週草稿</button>
               )}
             </section>
-            <DialogBar {...dialogProps} />
+            {miniChat}
           </div>
         </div>
       )}
@@ -442,7 +759,7 @@ export default function HyCity() {
         <div className="hc-layout is-week">
           <section className="hc-card hc-mapcard">
             <h2 className="hc-title">每週城市足跡</h2>
-            <CityMap compact trail={[]} weather={weather} visitCounts={visitCounts} pingIds={[]} onPickLandmark={id => { setSelectedLm(id); setMode('day') }} />
+            <CityMap compact trail={[]} weather={weather} visitCounts={visitCounts} pingIds={[]} mapSrc={weekMapUrl} onPickLandmark={id => { setSelectedLm(id); setMode('day') }} />
           </section>
           <div className="hc-panel">
             <section className="hc-card">
@@ -464,7 +781,7 @@ export default function HyCity() {
               {rhythmGaps.map(gap => (
                 <div key={gap.id} className="hc-gapneed">
                   <p>{gap.text}</p>
-                  <button type="button" className="hc-btn is-primary" onClick={() => { addWish(store(), gap.wish); refreshLocal(); cheerUp('已加入許願清單。') }}>加入許願</button>
+                  <button type="button" className="hc-btn is-primary" onClick={() => { persistWish(gap.wish); cheerUp('已加入許願清單。') }}>加入許願</button>
                 </div>
               ))}
               <h3 className="hc-subtitle">本週足跡</h3>
@@ -475,7 +792,7 @@ export default function HyCity() {
                 {LANDMARKS.every(lm => !visitCounts[lm.id]) && <li className="hy-note">這週還沒有重點足跡。</li>}
               </ul>
             </section>
-            <DialogBar {...dialogProps} />
+            {miniChat}
           </div>
         </div>
       )}
@@ -500,6 +817,8 @@ export default function HyCity() {
                   selectedRecId={selectedRecId}
                   primaryMap={primaryMap}
                   openConflict={openConflict}
+                  recLabel={recSource.label}
+                  blankEvenings={blankEvenings}
                   onToggleConflict={id => setOpenConflict(v => v === id ? null : id)}
                   onPickPrimary={(cluster, eventId) => {
                     const key = clusterKey(cluster)
@@ -514,6 +833,9 @@ export default function HyCity() {
           <aside className="hc-panel hc-wishpane">
             <section className="hc-card hc-recdetail">
               <h2 className="hc-title">推薦行程詳情卡</h2>
+              <span className={'hc-src-tag' + (recSource.source === 'live' && selectedRec?.live ? ' is-live' : '')}>
+                {selectedRec?.live ? 'AI 推薦' : recSource.label}
+              </span>
               {!selectedDetail && <p className="hy-note">這週沒有待審的推薦空檔。</p>}
               {selectedDetail && (
                 <>
@@ -528,7 +850,7 @@ export default function HyCity() {
                     <span>{selectedDetail.domainLabel}</span>
                   </div>
                   <p>{selectedDetail.reason}</p>
-                  {recStatus(recState, selectedDetail.id) === 'agreed' && <p className="hy-note">已同意，排進本機確認行程。</p>}
+                  {recStatus(recState, selectedDetail.id) === 'agreed' && <p className="hy-note">已同意，並在確認後寫入個人主曆。</p>}
                   {recState[selectedDetail.id]?.suggestion && <p className="hy-note">已記下你的建議：{recState[selectedDetail.id].suggestion}</p>}
                   {recStatus(recState, selectedDetail.id) !== 'agreed' && (
                     <div className="hc-actions">
@@ -546,9 +868,9 @@ export default function HyCity() {
                 </>
               )}
             </section>
-            <section className="hc-card">
+            <section className="hc-card hc-wishcompact">
               <h2 className="hc-title">快速許願清單</h2>
-              <p className="hy-note">拖到推薦空檔，或按一下排進草稿。未同意前不會當成正式行程。</p>
+              <p className="hy-note">{wishOffline ? '離線本機模式。' : '跨裝置同步。'}拖到推薦空檔，或按一下排進草稿。未確認前不會寫入主曆。</p>
               <div className="hc-quick">
                 {(wishes.length ? wishes : HEAL_CARDS).map(w => (
                   <button
@@ -566,17 +888,18 @@ export default function HyCity() {
                   </button>
                 ))}
               </div>
-              <form className="hc-input" onSubmit={e => { e.preventDefault(); if (input.trim()) { addWish(store(), { title: input.trim(), minutes: 45 }); setInput(''); refreshLocal() } }}>
+              <form className="hc-input" onSubmit={e => { e.preventDefault(); if (input.trim()) { persistWish({ title: input.trim(), minutes: 45 }); setInput('') } }}>
                 <input value={input} onChange={e => setInput(e.target.value)} placeholder="新增一個想做的事" aria-label="許願內容" />
                 <button type="submit" className="hc-btn is-primary">加入</button>
               </form>
               {wishes.map(w => (
                 <div key={w.id} className="hc-wishrow">
                   <span>{w.title}</span>
-                  <button type="button" className="hc-btn" onClick={() => { removeWish(store(), w.id); refreshLocal() }}>刪除</button>
+                  <button type="button" className="hc-btn" onClick={() => persistRemoveWish(w.id)}>刪除</button>
                 </div>
               ))}
             </section>
+            {miniChat}
           </aside>
         </div>
       )}
@@ -595,46 +918,31 @@ export default function HyCity() {
             </div>
             <div className="hc-actions">
               <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(rpg.suggest, gaps[0])}>試排進草稿</button>
-              <button type="button" className="hc-btn" onClick={() => { addWish(store(), rpg.suggest); refreshLocal(); setRpg(null); setDialog({ kind: 'hero', line: `已把「${rpg.suggest.title}」存進許願清單。` }); cheerUp('已收進許願清單。') }}>存進許願清單</button>
+              <button type="button" className="hc-btn" onClick={() => { persistWish(rpg.suggest); setRpg(null); setDialog({ kind: 'hero', line: `已把「${rpg.suggest.title}」存進許願清單。` }); cheerUp('已收進許願清單。') }}>存進許願清單</button>
               <button type="button" className="hc-btn" onClick={() => { setRpg(null); setDialog({ kind: 'hero', line: gentleSkipNote(rpg.botId === 'wade' ? 'gym' : '') }); cheerUp('先跳過也沒關係。') }}>先跳過</button>
             </div>
           </div>
         </div>
       )}
-    </div>
-  )
-}
 
-function DialogBar({
-  mood, weather, dialog, input, setInput, submitCommand, cheer, drafts, pickedDate,
-  onComplete, onReturn,
-}) {
-  return (
-    <section className="hc-card hc-dialogbar">
-      <div className="hc-rpg-pair is-solo">
-        <div className="hc-face"><PixelPortrait id="hy" name="HY" size={52} expression={mood.expression} umbrella={weather.raining} /><span>HY · {mood.expressionLabel}</span></div>
-        <p className="hc-speech">{dialog?.line || mood.line}</p>
-      </div>
-      <form className="hc-input" onSubmit={e => { e.preventDefault(); submitCommand(false) }}>
-        <input value={input} onChange={e => setInput(e.target.value)} placeholder="許願或跟 HY 說想去哪" aria-label="文字控制主角" />
-        <button type="button" className="hc-btn is-primary" onClick={() => submitCommand(true)}>加入許願</button>
-        <button type="submit" className="hc-btn hc-clay">出發</button>
-      </form>
-      {cheer && <p className="hy-note">{cheer}</p>}
-      {drafts.filter(d => d.date === pickedDate && d.status === 'draft').map(d => (
-        <div key={d.id} className="hc-draft">
-          <span>{d.start} {d.title}（本地草稿）</span>
-          <button type="button" className="hc-btn" onClick={() => onComplete(d)}>完成這件</button>
-          <button type="button" className="hc-btn" onClick={() => onReturn(d)}>退回許願箱</button>
-        </div>
-      ))}
-    </section>
+      <ApproveDialog
+        draft={approveDraft}
+        busy={approveBusy}
+        error={approveError}
+        success={approveSuccess}
+        onConfirm={confirmApprove}
+        onCancel={() => { setApproveDraft(null); setApproveSuccess(null); setApproveError('') }}
+      />
+      {dialog && !rpg && (
+        <p className="hc-toast" role="status">{dialog.line}</p>
+      )}
+    </div>
   )
 }
 
 function CalendarRow({
   hour, days, weekEvents, drafts, recByGapId, skippedGaps, recState, selectedRecId, primaryMap,
-  openConflict, onToggleConflict, onPickPrimary, onOpenRec, onDropWish,
+  openConflict, onToggleConflict, onPickPrimary, onOpenRec, onDropWish, recLabel, blankEvenings,
 }) {
   return (
     <>
@@ -650,6 +958,7 @@ function CalendarRow({
         })
         const gap = gaps.find(g => {
           const s = hmToMin(g.start)
+          if (blankEvenings?.[day] && s != null && s >= 18 * 60) return false
           return s != null && s >= hour * 60 && s < (hour + 1) * 60
         })
         const agreedHere = Object.values(recState || {}).filter(row => row?.status === 'agreed' && row.gap?.date === day && (() => {
@@ -703,8 +1012,8 @@ function CalendarRow({
             {showPending && (
               <div className="hc-reccard">
                 <button type="button" className={'hc-freebox' + (selectedRecId === gap.id ? ' is-on' : '')} onClick={() => onOpenRec(gap.id)}>
-                  <b>✨ 推薦</b>
-                  <span>✨ 推薦：{rec.title}（{rec.bot}）</span>
+                  <b>{rec?.live ? 'AI 推薦' : recLabel || '推薦'}</b>
+                  <span>{rec.title}（{rec.bot}）</span>
                 </button>
               </div>
             )}

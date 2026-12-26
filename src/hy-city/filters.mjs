@@ -58,7 +58,7 @@ export function lifeDomainOf(ev) {
   const title = eventTitle(ev)
   if (cal === 'family' || /家庭|家人|接送/.test(title)) return 'family'
   if (cal === 'work' || ev?.landmark === 'lab') return 'work'
-  if (ev?.landmark === 'biz' || /副業|樂川|川泱|事業/.test(title)) return 'side'
+  if (cal === 'side' || ev?.landmark === 'biz' || /副業|樂川|川泱|事業/.test(title)) return 'side'
   return 'personal'
 }
 

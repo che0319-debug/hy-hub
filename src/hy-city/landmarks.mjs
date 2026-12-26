@@ -17,10 +17,11 @@ const ALIAS = { bistro: 'care', plaza: 'finance' }
 export const LANDMARK_BY_ID = Object.fromEntries(LANDMARKS.map(l => [l.id, l]))
 
 const RULES = [
+  // 保養館優先：skin bar 等不可落到住宅區或其他地標。
+  { id: 'care', keys: ['skin bar', 'skinbar', '美膚', '皮膚', '護膚', '醫美', '聯安', '健檢', '保養', '髮廊', '理髮', '營養', '輕食', '飲食', 'vita'] },
   { id: 'lab', keys: ['工研院', 'itri', 'k組', 'k 組', '科技園', 'tech lab', '實驗室', '站會', '審查'] },
   { id: 'home', keys: ['家庭', '接送', '家人', '餐廳', '回家', '在家', '居家', '放空', '小因'] },
   { id: 'gym', keys: ['健身', '重訓', '運動', '跑步', 'gym', 'wade'] },
-  { id: 'care', keys: ['健檢', '保養', '皮膚', '營養', '輕食', '飲食', 'vita'] },
   { id: 'finance', keys: ['財經', '投資', '市場', '財務', '金融', 'buffett', '帳'] },
   { id: 'biz', keys: ['事業', '樂川', '川泱', '提案', '副業', 'sam', 'nana'] },
   { id: 'cafe', keys: ['英文', '英語', 'emma', '咖啡', '手沖'] },
@@ -44,6 +45,7 @@ export function inferLandmark(title, source, calendar) {
   }
   if (calendar === 'work' || /950157|工作/.test(text)) return 'lab'
   if (calendar === 'family' || /家庭|小因/.test(text)) return 'home'
+  if (calendar === 'side') return 'biz'
   return 'hall'
 }
 
