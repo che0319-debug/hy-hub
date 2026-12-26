@@ -36,6 +36,7 @@ function withMeta(event, date, calendar) {
     action: event.action || inferAction(landmark, title),
     allDay: !!event.all_day || !!event.allDay,
     draft: cal === 'draft' || !!event.draft,
+    transparency: event.transparency || '',
   }
 }
 

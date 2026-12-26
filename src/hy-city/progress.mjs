@@ -28,6 +28,8 @@ export function weekDomainSpread(events = []) {
   }).filter(row => row.count > 0)
 }
 
+export { countLifeDomains, LIFE_DOMAINS } from './filters.mjs'
+
 export function weekHighlight({ events = [], wishes = [], drafts = [] } = {}) {
   const done = (drafts || []).filter(d => d.status === 'done').length
   const pending = (wishes || []).length

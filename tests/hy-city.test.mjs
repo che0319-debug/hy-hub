@@ -17,7 +17,12 @@ import { inferLandmark, inferBot } from '../src/hy-city/landmarks.mjs'
 import { normalizeWeekPayload, trailStops } from '../src/hy-city/schedule.mjs'
 import { pickMapPings, cityActivityFromPayload, emptyActivity } from '../src/hy-city/activity.mjs'
 import { heroExpression, liveHeroLine } from '../src/hy-city/mood.mjs'
-import { weekLifeBars, weekHighlight } from '../src/hy-city/progress.mjs'
+import { weekLifeBars, weekHighlight, countLifeDomains } from '../src/hy-city/progress.mjs'
+import { isEmptySlotEvent, isDailyRoutineEvent, withoutEmptySlots, highlightEvents } from '../src/hy-city/filters.mjs'
+import { findExploreGaps } from '../src/hy-city/gaps.mjs'
+import { clusterOverlaps, pickPrimaryEvent } from '../src/hy-city/conflicts.mjs'
+import { dayTheme, nextSevenHighlights, recommendForGap, weekRhythmGaps } from '../src/hy-city/weekTheme.mjs'
+import { layoutAdventureNodes, lanesOverlap, timelinePct, walkedPct, TL_HOURS } from '../src/hy-city/timeline.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -101,17 +106,20 @@ test('節慶判斷：跨年、農曆新年、一般日', () => {
 
 test('3 行今日小報固定三行，且不含失敗／逾期', () => {
   const lines = buildDailyRecap({
-    landmarks: ['home', 'cafe'],
-    rhythm: '有做事也有空檔',
-    food: '輕食午餐',
-    wishesDone: ['去喝手沖咖啡'],
-    bots: ['Vita', '阿樂'],
-    tomorrowEvents: [{ start: '09:00', title: '晨會' }],
+    events: [
+      { start: '07:00', title: '梳洗/儀態', landmark: 'hall' },
+      { start: '19:00', title: 'skin bar', landmark: 'care', location: '保養館' },
+      { start: '12:00', title: '【空檔】WE-2', landmark: 'hall' },
+    ],
+    tomorrowEvents: [{ start: '09:00', title: '晨會' }, { start: '07:10', title: '梳洗/儀態' }],
+    activity: { offline: false, feed: [{ name: 'HY', text: 'HY City 開發中' }], bots: {} },
+    today: '2026-12-26',
   })
   assert.equal(lines.length, 3)
-  assert.match(lines[0], /住宅區/)
-  assert.match(lines[0], /英語咖啡/)
-  assert.match(lines[1], /手沖咖啡/)
+  assert.match(lines[0], /19:00/)
+  assert.match(lines[0], /skin bar/)
+  assert.equal(/梳洗|【空檔】/.test(lines.join('')), false)
+  assert.match(lines[1], /HY City 開發/)
   assert.match(lines[2], /晨會/)
   assert.equal(lines.some(containsFailLabel), false)
 })
@@ -197,12 +205,19 @@ test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 AP
   assert.match(page, /存進許願清單/)
   assert.match(page, /先跳過/)
   assert.match(page, /今日 3 行小報/)
-  const timeAt = page.indexOf('今日時間軸')
+  const timeAt = page.indexOf('今日冒險路線')
   const recapAt = page.indexOf('今日 3 行小報')
   const nearAt = page.indexOf('附近 Bot')
   const dialogAt = page.indexOf('許願或跟 HY 說想去哪')
   assert.ok(timeAt > 0 && recapAt > timeAt && nearAt > recapAt && dialogAt > nearAt)
   assert.match(page, /hc-timeline-bar/)
+  assert.match(page, /hc-domaincaps/)
+  assert.match(page, /未來七天重點/)
+  assert.match(page, /本週節奏缺口/)
+  const timelineUi = readFileSync(new URL('../src/hy-city/AdventureTimeline.jsx', import.meta.url), 'utf8')
+  assert.match(timelineUi, /avatars\/hy\.png/)
+  assert.equal(/weekLifeBars|飲食.*體力.*心情.*專注/.test(page), false)
+  assert.match(page, /days: 14/)
   const portrait = readFileSync(new URL('../src/hy-city/PixelPortrait.jsx', import.meta.url), 'utf8')
   assert.match(portrait, /avatarUrl\(id\)/)
   assert.match(portrait, /<img src=\{avatarUrl\(id\)\}/)
@@ -216,6 +231,131 @@ test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 AP
   assert.equal(/POST.*calendar|saveCalendar|writeCalendar/.test(api), false)
   const stops = trailStops([{ landmark: 'lab', start: '09:00', title: '站會' }, { landmark: 'home', start: '19:00', title: '回家' }])
   assert.equal(stops.length, 2)
+})
+
+test('【空檔】占位從所有真實視圖資料中排除', () => {
+  const rows = [
+    { title: '【空檔】WE-1｜_HY', start: '09:00' },
+    { title: '【空檔】WD-2', start: '11:00' },
+    { title: '【空檔】EV-0', start: '13:00' },
+    { title: '會議', start: '15:00', transparency: 'opaque' },
+    { title: '空檔保留', start: '16:00', transparency: 'transparent' },
+  ]
+  assert.equal(isEmptySlotEvent(rows[0]), true)
+  assert.equal(isEmptySlotEvent(rows[3]), false)
+  assert.equal(isEmptySlotEvent(rows[4]), true)
+  assert.deepEqual(withoutEmptySlots(rows).map(e => e.title), ['會議'])
+})
+
+test('每日固定例行可辨識，小報與重點統計會排除', () => {
+  assert.equal(isDailyRoutineEvent({ title: '梳洗/儀態' }), true)
+  assert.equal(isDailyRoutineEvent({ title: '記帳' }), true)
+  assert.equal(isDailyRoutineEvent({ title: '復盤/安排明天行程' }), true)
+  assert.equal(isDailyRoutineEvent({ title: '個人休閒' }), true)
+  assert.equal(isDailyRoutineEvent({ title: '盤點本+下月行程' }), true)
+  assert.equal(isDailyRoutineEvent({ title: '(移動) 通勤/英文' }), true)
+  assert.equal(isDailyRoutineEvent({ title: 'skin bar' }), false)
+  const rows = [
+    { title: '梳洗/儀態', date: '2026-12-26' },
+    { title: '【空檔】EV-2', date: '2026-12-26' },
+    { title: 'skin bar', date: '2026-12-26', landmark: 'care' },
+  ]
+  assert.deepEqual(highlightEvents(rows).map(e => e.title), ['skin bar'])
+})
+
+test('四大領域計數排除空檔，並含草稿', () => {
+  const events = [
+    { title: '家庭晚餐', calendar: 'family', date: '2026-12-26' },
+    { title: 'ITRI 站會', calendar: 'work', date: '2026-12-26', landmark: 'lab' },
+    { title: '樂川提案', calendar: 'personal', date: '2026-12-26', landmark: 'biz' },
+    { title: 'skin bar', calendar: 'personal', date: '2026-12-26', landmark: 'care' },
+    { title: '【空檔】WE-1｜_HY', calendar: 'personal', date: '2026-12-26' },
+    { title: '家庭聚餐', calendar: 'family', date: '2026-12-25' },
+  ]
+  const drafts = [{ title: '重訓', date: '2026-12-26', status: 'draft', calendar: 'draft', landmark: 'gym' }]
+  const today = countLifeDomains(events, drafts, { dates: ['2026-12-26'] })
+  assert.equal(today.find(d => d.id === 'family').count, 1)
+  assert.equal(today.find(d => d.id === 'work').count, 1)
+  assert.equal(today.find(d => d.id === 'side').count, 1)
+  assert.equal(today.find(d => d.id === 'personal').count, 2)
+})
+
+test('衝突主行程優先請假／健檢，其餘可改主顯', () => {
+  const events = [
+    { id: 'meet', date: '2026-12-24', start: '09:00', end: '10:00', title: '專案會議', calendar: 'work' },
+    { id: 'leave', date: '2026-12-24', start: '09:00', end: '12:00', title: '請假', calendar: 'personal' },
+    { id: 'other', date: '2026-12-24', start: '14:00', end: '15:00', title: '英文課', calendar: 'personal' },
+  ]
+  const clusters = clusterOverlaps(events)
+  const morning = clusters.find(c => c.events.length === 2)
+  assert.ok(morning)
+  assert.equal(pickPrimaryEvent(morning.events).id, 'leave')
+  assert.equal(pickPrimaryEvent(morning.events, 'meet').id, 'meet')
+})
+
+test('本週每日主題排除例行與空檔，沒排事則整天彈性留白', () => {
+  const thu = dayTheme([
+    { start: '07:00', title: '梳洗/儀態' },
+    { start: '09:00', title: '【空檔】WD-2' },
+    { start: '09:00', end: '12:00', title: '請假' },
+    { start: '09:30', title: '專案會議', calendar: 'work', landmark: 'lab' },
+  ], '2026-12-24')
+  assert.match(thu.title, /請假日|健檢日|科技園/)
+  assert.ok(thu.count >= 1)
+  assert.equal(thu.items.some(x => /空檔|梳洗/.test(x)), false)
+  const sat = dayTheme([
+    { start: '19:00', title: 'skin bar', landmark: 'care' },
+  ], '2026-12-26')
+  assert.match(sat.title, /保養放鬆日/)
+  const empty = dayTheme([{ start: '08:00', title: '記帳' }], '2026-12-27')
+  assert.equal(empty.blank, '整天彈性留白')
+  assert.match(empty.title, /自由探索日/)
+})
+
+test('空檔推薦卡依缺口與許願產生，探索空檔 >= 1.5 小時', () => {
+  const gaps = findExploreGaps([{ start: '09:00', end: '10:00' }, { start: '12:00', end: '13:00' }], '2026-12-23')
+  const gap = gaps.find(g => g.start === '10:00' && g.end === '12:00')
+  assert.ok(gap)
+  assert.equal(gap.minutes, 120)
+  const rec = recommendForGap({
+    gap,
+    wishes: [],
+    rhythmGaps: weekRhythmGaps([{ title: 'ITRI 站會', calendar: 'work', landmark: 'lab' }]),
+  })
+  assert.match(rec.title, /重訓|英文|散步|本業|家庭|副業/)
+  assert.ok(rec.bot)
+})
+
+test('RPG 時間軸 06:00–24:00 等距，相近事件錯層且不重疊', () => {
+  assert.equal(TL_HOURS[0], 6)
+  assert.equal(TL_HOURS[TL_HOURS.length - 1], 24)
+  assert.equal(timelinePct('06:00'), 0)
+  assert.equal(timelinePct('24:00'), 100)
+  assert.equal(Math.round(timelinePct('15:00')), 50)
+  assert.ok(walkedPct('15:00') > 40 && walkedPct('15:00') < 60)
+  const nodes = layoutAdventureNodes([
+    { id: 'a', start: '09:00', title: '站會', landmark: 'lab', calendar: 'work' },
+    { id: 'b', start: '09:50', title: '請假', landmark: 'hall' },
+    { id: 'c', start: '19:00', title: 'skin bar', landmark: 'care' },
+  ], [{ id: 'g1', start: '12:00', end: '14:00', hours: 2 }])
+  assert.ok(nodes.length >= 3)
+  const near = nodes.filter(n => n.startMin >= 9 * 60 && n.startMin <= 9 * 60 + 70)
+  if (near.length >= 2) assert.notEqual(near[0].lane, near[1].lane)
+  assert.equal(lanesOverlap(nodes), false)
+})
+
+test('未來七天重點排除例行，資料不足時標註', () => {
+  const events = [
+    { id: '1', date: '2026-12-27', start: '10:00', title: '家庭早餐', calendar: 'family' },
+    { id: '2', date: '2026-12-27', start: '07:00', title: '梳洗/儀態' },
+    { id: '3', date: '2026-12-28', start: '09:00', title: '【空檔】EV-0' },
+  ]
+  const full = nextSevenHighlights(events, '2026-12-26')
+  assert.equal(full.rows.some(r => /梳洗|空檔/.test(r.title)), false)
+  assert.ok(full.rows.some(r => r.title === '家庭早餐'))
+  const partial = nextSevenHighlights(events, '2026-12-26', { coveredUntil: '2026-12-27' })
+  assert.equal(partial.partial, true)
+  assert.match(partial.note, /本週/)
 })
 
 test('路由與導覽有獨立 HY City，且不改 life-island 路徑', () => {

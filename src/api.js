@@ -322,8 +322,12 @@ export async function fetchTodaySchedule() {
   return res.json();
 }
 
-export async function fetchWeekSchedule() {
-  const res = await fetch(`${API_BASE}/api/hy-city/week-schedule`, {
+export async function fetchWeekSchedule(opts = {}) {
+  const params = new URLSearchParams()
+  if (opts.start) params.set('start', opts.start)
+  if (opts.days) params.set('days', String(opts.days))
+  const q = params.toString()
+  const res = await fetch(`${API_BASE}/api/hy-city/week-schedule${q ? `?${q}` : ''}`, {
     headers: { ...authHeaders() },
     cache: 'no-store',
   });
