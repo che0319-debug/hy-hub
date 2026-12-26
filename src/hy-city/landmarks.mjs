@@ -1,11 +1,11 @@
-// HY City 核心地標。座標是等角地圖格子（col, row）。
+// HY City 核心地標。map 座標是底圖百分比：label 是標籤 pill，anchor 是路線／角色站位。
 export const LANDMARKS = [
-  { id: 'home', name: 'Home 居家', short: '居家', col: 2, row: 3, hint: '回家充電、放空' },
-  { id: 'lab', name: 'Tech Lab 工研院 K 組', short: '工研院', col: 4, row: 1, hint: '本業與 K 組' },
-  { id: 'bistro', name: 'Alley Bistro 輕食餐館', short: '輕食', col: 2, row: 1, hint: '吃飯與營養' },
-  { id: 'gym', name: 'Gym 健身房', short: '健身', col: 5, row: 3, hint: '活動身體' },
-  { id: 'cafe', name: 'Alley Cafe / Park 咖啡館與街區', short: '街區', col: 1, row: 5, hint: '手沖、散步、留白' },
-  { id: 'plaza', name: 'Financial Plaza 金融廣場', short: '金融', col: 5, row: 5, hint: '財務與副業' },
+  { id: 'home', name: 'Home 居家', short: '居家', hint: '回家充電、放空', label: [32.5, 31], anchor: [37, 30] },
+  { id: 'lab', name: 'Tech Lab 工研院 K 組', short: '工研院', hint: '本業與 K 組', label: [65.5, 30], anchor: [60, 30] },
+  { id: 'bistro', name: 'Alley Bistro 輕食餐館', short: '輕食', hint: '吃飯與營養', label: [25.5, 56], anchor: [33, 52] },
+  { id: 'gym', name: 'Gym 健身房', short: '健身', hint: '活動身體', label: [73.5, 56], anchor: [65, 52] },
+  { id: 'cafe', name: 'Alley Cafe / Park 咖啡館與街區', short: '街區', hint: '手沖、散步、留白', label: [28.5, 83], anchor: [38, 73] },
+  { id: 'plaza', name: 'Financial Plaza 金融廣場', short: '金融', hint: '財務與副業', label: [72.5, 83], anchor: [62, 75] },
 ]
 
 export const LANDMARK_BY_ID = Object.fromEntries(LANDMARKS.map(l => [l.id, l]))
@@ -43,3 +43,9 @@ export function inferAction(landmarkId, title) {
   if (/放空|休息/.test(t)) return '在家放空'
   return '待在家裡'
 }
+
+export const HEAL_CARDS = [
+  { title: '輕食晚餐', minutes: 45, landmark: 'bistro', category: 'food' },
+  { title: '輕鬆散步', minutes: 30, landmark: 'cafe', category: 'rest' },
+  { title: '合法留白', minutes: 60, landmark: 'home', category: 'rest' },
+]

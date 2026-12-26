@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import '../../public/hy-ui/hy-ui.css'
 import '../hy-city/hy-city.css'
 import { fetchIslandActivity, fetchTodaySchedule } from '../api'
 import CityMap from '../hy-city/CityMap'
 import PixelSprite from '../hy-city/PixelSprite'
 import { cityBots, personById } from '../hy-city/cast.mjs'
-import { landmarkById } from '../hy-city/landmarks.mjs'
+import { HEAL_CARDS, LANDMARKS, landmarkById } from '../hy-city/landmarks.mjs'
 import { findGaps } from '../hy-city/gaps.mjs'
 import {
   DEMO_NOTE, demoDayEvents, demoWeekEvents, eventsOn, heroAt, mergeDraftsIntoDay,
@@ -14,7 +13,7 @@ import {
 import {
   addDraft, addWish, autoReturnUnfinished, bumpStats, completeDraft,
   gentleSkipNote, loadDayLog, loadDrafts, loadStats, loadWishlist, matchWishToGap,
-  removeWish, returnDraftToWishlist, saveDayLog, touchBot, touchLandmark, WISH_CATEGORIES,
+  removeWish, returnDraftToWishlist, saveDayLog, touchBot, touchLandmark,
 } from '../hy-city/wishlist.mjs'
 import { detectFestival, festivalEggLine } from '../hy-city/festivals.mjs'
 import { loadHsinchuWeather, fallbackWeather } from '../hy-city/weather.mjs'
@@ -24,22 +23,49 @@ import { buildDailyRecap, isEveningHour } from '../hy-city/recap.mjs'
 import {
   botTalk, cityActivityFromPayload, demoActivity, nearbyBots,
 } from '../hy-city/activity.mjs'
-import { addDays, formatMdWeek, taipeiHm, taipeiHour, taipeiYmd, weekStartMonday } from '../hy-city/time.mjs'
+import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiHour, taipeiYmd, weekStartMonday, weekdayUtc } from '../hy-city/time.mjs'
 
 const MODES = [
   { id: 'day', label: 'Day' },
   { id: 'week', label: 'Week' },
   { id: 'calendar', label: 'Calendar' },
 ]
+const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
+const HOURS = Array.from({ length: 13 }, (_, i) => 9 + i)
 
 function store() {
   try { return window.localStorage } catch { return null }
 }
 
+function sixOf(n) {
+  return Math.max(1, Math.min(6, Math.round((Number(n) || 0) / 100 * 6)))
+}
+
+function weekRhythm(events, gaps, ymd) {
+  const hours = (events || []).reduce((n, e) => n + (Number(e.durationMin) || 60), 0) / 60
+  const free = (gaps || []).reduce((n, g) => n + g.hours, 0)
+  const weekend = [0, 6].includes(weekdayUtc(ymd))
+  if (hours >= 5) return { title: '忙碌日', sub: '行程比較滿，晚上留白', face: '忙' }
+  if ((events || []).some(e => e.landmark === 'lab') && hours >= 3) return { title: '專注流', sub: '本業節奏穩', face: '專' }
+  if ((events || []).some(e => e.landmark === 'home' && /家庭/.test(e.title))) return { title: '家庭時光', sub: '晚上有人相伴', face: '家' }
+  if (weekend && hours <= 3) return { title: '悠閒午後', sub: '空白多，可慢慢排', face: '閒' }
+  if (free >= 6) return { title: '休息重整', sub: '空檔夠，適合充電', face: '歇' }
+  return { title: '平衡日', sub: '有做事也有空檔', face: '穩' }
+}
+
+function eventBot(ev) {
+  if (ev.landmark === 'lab') return 'p950157'
+  if (ev.landmark === 'bistro') return 'vita'
+  if (ev.landmark === 'gym') return 'wade'
+  if (ev.landmark === 'home') return 'xiaoyin'
+  if (ev.landmark === 'plaza') return 'sam'
+  if (ev.landmark === 'cafe') return 'ale'
+  return 'hy'
+}
+
 export default function HyCity() {
   const today = taipeiYmd()
   const [mode, setMode] = useState('day')
-  const [calView, setCalView] = useState('day')
   const [pickedDate, setPickedDate] = useState(today)
   const [hm, setHm] = useState(taipeiHm())
   const [weather, setWeather] = useState(() => fallbackWeather())
@@ -52,9 +78,6 @@ export default function HyCity() {
   const [heroOverride, setHeroOverride] = useState(null)
   const [dialog, setDialog] = useState(null)
   const [input, setInput] = useState('')
-  const [wishTitle, setWishTitle] = useState('')
-  const [wishCat, setWishCat] = useState('life')
-  const [wishMin, setWishMin] = useState(60)
   const [selectedLm, setSelectedLm] = useState('home')
   const [recapOpen, setRecapOpen] = useState(() => isEveningHour(taipeiHour()))
   const [cheer, setCheer] = useState('')
@@ -94,8 +117,7 @@ export default function HyCity() {
   const weekEvents = useMemo(() => {
     const demo = demoWeekEvents(today)
     if (schedDemo || !liveEvents) return demo
-    const others = demo.filter(e => e.date !== today)
-    return [...others, ...liveEvents]
+    return [...demo.filter(e => e.date !== today), ...liveEvents]
   }, [liveEvents, schedDemo, today])
 
   const dayEvents = useMemo(
@@ -120,6 +142,18 @@ export default function HyCity() {
   })
   const nearby = nearbyBots(activity, hero.landmark)
   const evening = isEveningHour(taipeiHour())
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStartMonday(today), i))
+  function dayRows(day) {
+    return mergeDraftsIntoDay(schedDemo ? demoDayEvents(day) : eventsOn(weekEvents, day), drafts, day)
+  }
+
+  const visitCounts = useMemo(() => {
+    const counts = {}
+    for (const day of weekDays) {
+      for (const id of trailOf(dayRows(day))) counts[id] = (counts[id] || 0) + 1
+    }
+    return counts
+  }, [weekEvents, drafts, today, schedDemo])
 
   function refreshLocal() {
     const s = store()
@@ -129,8 +163,7 @@ export default function HyCity() {
   }
 
   function cheerUp(text, patch) {
-    const next = bumpStats(store(), patch, text)
-    setStats(next)
+    setStats(bumpStats(store(), patch, text))
     setCheer(text)
   }
 
@@ -175,49 +208,39 @@ export default function HyCity() {
     })
     refreshLocal()
     goLandmark(suggest.landmark, suggest.title)
-    setDialog({ kind: 'hero', line: `已把「${suggest.title}」排進今日草稿。這只存在這支手機，不會寫入 Google 行事曆。` })
+    setDialog({ kind: 'hero', line: `已把「${suggest.title}」排進今日草稿。這只存在本機，不會寫入 Google 行事曆。` })
   }
 
-  const recapCard = (
-    <section className={'hy-card hc-recap' + (evening ? ' is-evening' : '')}>
-      <div className="hy-card-head">
-        <h2 className="hy-card-title">3 行今日小報</h2>
-        <button type="button" className="hy-btn" onClick={() => setRecapOpen(v => !v)}>{recapOpen ? '收合小報' : '展開小報'}</button>
-      </div>
-      {evening && !recapOpen && <p className="hy-lede">晚上了，今日小報已準備好。</p>}
-      {recapOpen && (
-        <ol className="hc-recap-lines">
-          {recap.map(line => <li key={line}>{line}</li>)}
-        </ol>
-      )}
-    </section>
-  )
+  const timelineNodes = []
+  for (const ev of dayEvents) timelineNodes.push({ type: 'event', ...ev })
+  for (const gap of gaps) timelineNodes.push({ type: 'gap', ...gap })
+  timelineNodes.sort((a, b) => String(a.start).localeCompare(String(b.start)))
 
   return (
-    <div className="hy hc-page">
+    <div className="hc-page">
       <header className="hc-status">
-        <div>
-          <p className="hc-date">{formatMdWeek(today)}</p>
-          <p className="hy-lede">
-            新竹 {weather.temp != null ? `${Math.round(weather.temp)}°` : '—'} · {weather.label}
-            {weather.source === 'fallback' ? '（離線備援）' : ''}
-          </p>
-        </div>
-        {festival && <span className="hy-pill" data-s="you">{festival.name}</span>}
         <div className="hc-modes" role="tablist" aria-label="檢視模式">
           {MODES.map(m => (
             <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={'hc-mode' + (mode === m.id ? ' is-on' : '')} onClick={() => setMode(m.id)}>{m.label}</button>
           ))}
         </div>
+        <div className="hc-statpills" aria-label="狀態">
+          <span className="hc-statpill"><i>飲食</i>{sixOf(stats.food)}/6</span>
+          <span className="hc-statpill"><i>體力</i>{sixOf(stats.stamina)}/6</span>
+          <span className="hc-statpill"><i>心情</i>{sixOf(stats.mood)}/6</span>
+          <span className="hc-statpill"><i>專注</i>{sixOf(stats.focus)}/6</span>
+        </div>
+        <div className="hc-weather">
+          <span>新竹 {weather.temp != null ? `${Math.round(weather.temp)}°` : '—'} · {weather.label}{weather.source === 'fallback' ? '（離線）' : ''}</span>
+          {festival && <span className="hc-festpill">{festival.name}</span>}
+          {(schedDemo || activity.demo) && <span className="hc-demo">示範資料</span>}
+        </div>
+        <button type="button" className="hc-btn hc-sync" disabled title="Phase 2 才會寫入 Google 行事曆">同步 Google 行事曆（Phase 2）</button>
       </header>
-
-      {(schedDemo || activity.demo) && (
-        <p className="hy-alert hc-demo">{[schedDemo ? DEMO_NOTE : '', activity.demo ? activity.note : ''].filter(Boolean).join('；')}</p>
-      )}
       {festival && <p className="hy-note">{festivalEggLine(festival, weather)}</p>}
 
-      <div className={'hc-layout' + (mode === 'day' ? ' is-day' : '')}>
-        {mode === 'day' && (
+      {mode === 'day' && (
+        <div className="hc-layout is-day">
           <CityMap
             hero={hero}
             trail={trail}
@@ -229,200 +252,237 @@ export default function HyCity() {
             onPickLandmark={id => { setSelectedLm(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
             onPickBot={openBot}
           />
-        )}
-
-        <div className="hc-panel">
-          {evening && recapCard}
-
-          {mode === 'week' && (
-            <section className="hy-card is-focus">
-              <h2 className="hy-card-title">這一週的節奏</h2>
-              <div className="hc-week">
-                {Array.from({ length: 7 }, (_, i) => addDays(weekStartMonday(today), i)).map(day => {
-                  const evs = mergeDraftsIntoDay(eventsOn(weekEvents, day), drafts, day)
-                  const g = findGaps(evs, day)
-                  const moodDay = heroMood({ events: evs, gaps: g, hm: '12:00' })
-                  const face = { idle: '閒', busy: '忙', expect: '盼', rest: '歇', calm: '穩' }[moodDay.id]
-                  return (
-                    <button key={day} type="button" className={'hc-week-day' + (day === today ? ' is-today' : '')} onClick={() => { setPickedDate(day); setMode('day') }}>
-                      <span>{formatMdWeek(day)}</span>
-                      <b>{face}</b>
-                      <small>{trailOf(evs).map(id => landmarkById(id).short).join(' → ')}</small>
-                      <em>空檔 {g.length}</em>
-                    </button>
-                  )
-                })}
+          <div className="hc-panel">
+            {evening && <RecapCard recap={recap} open={recapOpen} evening={evening} onToggle={() => setRecapOpen(v => !v)} />}
+            <section className="hc-card">
+              <div className={'hc-rpg-pair' + (dialog?.kind === 'bot' ? '' : ' is-solo')}>
+                <div className="hc-face"><PixelSprite id="hy" name="HY" size={52} umbrella={weather.raining} /><span>HY</span></div>
+                {dialog?.kind === 'bot' ? <div className="hc-heart">· · ♡ · ·</div> : null}
+                {dialog?.kind === 'bot' && <div className="hc-face"><PixelSprite id={dialog.botId} name={dialog.name} size={52} /><span>{dialog.name}</span></div>}
+                {dialog?.kind !== 'bot' && <p className="hc-speech">{dialog?.line || mood.line}</p>}
               </div>
-              <h3 className="hc-sub">週許願排程箱</h3>
-              <WishList wishes={wishes} onRemove={id => { removeWish(store(), id); refreshLocal() }} />
-            </section>
-          )}
-
-          {mode === 'calendar' && (
-            <section className="hy-card is-focus">
-              <div className="hc-cal-switch">
-                {['day', 'week', 'month'].map(v => (
-                  <button key={v} type="button" className={'hy-btn' + (calView === v ? ' is-primary' : '')} onClick={() => setCalView(v)}>{v === 'day' ? '日' : v === 'week' ? '週' : '月'}</button>
-                ))}
-              </div>
-              {calView === 'month' && (
-                <div className="hc-month">
-                  {Array.from({ length: 31 }, (_, i) => {
-                    const day = `${today.slice(0, 8)}${String(i + 1).padStart(2, '0')}`
-                    if (day.slice(0, 7) !== today.slice(0, 7)) return null
-                    const evs = mergeDraftsIntoDay(eventsOn(weekEvents, day), drafts, day)
-                    const g = findGaps(evs, day)
-                    return (
-                      <button key={day} type="button" className={'hc-month-cell' + (day === pickedDate ? ' is-on' : '')} onClick={() => setPickedDate(day)}>
-                        {i + 1}{g.length > 0 && <b className="hc-q">?</b>}
-                      </button>
-                    )
-                  })}
+              {dialog?.kind === 'bot' && <p className="hc-speech">{dialog.line}</p>}
+              {dialog?.kind === 'bot' && (
+                <div className="hc-actions">
+                  <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(botTalk(dialog.botId, activity).suggest)}>+ 試排進空檔</button>
+                  <button type="button" className="hc-btn" onClick={() => { const s = botTalk(dialog.botId, activity).suggest; addWish(store(), s); refreshLocal(); setDialog({ kind: 'hero', line: `已把「${s.title}」存進許願清單。` }) }}>存進許願清單</button>
+                  <button type="button" className="hc-btn" onClick={() => { setDialog({ kind: 'hero', line: gentleSkipNote(dialog.botId === 'wade' ? 'gym' : '') }); cheerUp('先跳過也沒關係。', { mood: 2 }) }}>先跳過</button>
                 </div>
               )}
-              <ol className="hc-timeline">
-                {(calView === 'week'
-                  ? Array.from({ length: 7 }, (_, i) => addDays(weekStartMonday(pickedDate), i)).flatMap(day => mergeDraftsIntoDay(eventsOn(weekEvents, day), drafts, day).map(ev => ({ ...ev, day })))
-                  : dayEvents
-                ).map(ev => (
-                  <li key={ev.id + (ev.day || '')}>
-                    <PixelSprite id="hy" name="" size={20} />
-                    <time>{ev.day ? `${ev.day.slice(8)} ` : ''}{ev.start}</time>
-                    <span>{ev.title}</span>
-                  </li>
-                ))}
-                {gaps.map(gap => <li key={gap.id}><b className="hc-q">?</b> {gap.start} 空檔 {gap.hours} 小時</li>)}
-              </ol>
-              <h3 className="hc-sub">許願清單</h3>
-              <WishList wishes={wishes} onRemove={id => { removeWish(store(), id); refreshLocal() }} />
+              <form className="hc-input" onSubmit={e => { e.preventDefault(); submitCommand(false) }}>
+                <input value={input} onChange={e => setInput(e.target.value)} placeholder="+ 許願或跟 HY 說..." aria-label="文字控制主角" />
+                <button type="button" className="hc-btn is-primary" onClick={() => submitCommand(true)}>+ 許願</button>
+                <button type="submit" className="hc-btn hc-clay">出發</button>
+              </form>
+              {cheer && <p className="hy-note">{cheer}</p>}
             </section>
-          )}
 
-          {mode === 'day' && (
-          <>
-          <section className="hy-card is-focus hc-rpg">
-            <div className="hc-rpg-row">
-              <PixelSprite id="hy" name="HY" size={48} umbrella={weather.raining} />
-              {dialog?.kind === 'bot' && <PixelSprite id={dialog.botId} name={dialog.name} size={48} />}
-              <div>
-                <h2 className="hy-card-title">{dialog?.kind === 'bot' ? `HY 與 ${dialog.name}` : 'HY'}</h2>
-                <p>{dialog?.line || mood.line}</p>
-              </div>
-            </div>
-            {dialog?.kind === 'bot' && (
-              <div className="hc-actions">
-                <button type="button" className="hy-btn is-primary" onClick={() => draftSuggest(botTalk(dialog.botId, activity).suggest)}>試排進今日草稿</button>
-                <button type="button" className="hy-btn" onClick={() => { const s = botTalk(dialog.botId, activity).suggest; addWish(store(), s); refreshLocal(); setDialog({ kind: 'hero', line: `已把「${s.title}」存進許願清單。` }) }}>存進許願清單</button>
-                <button type="button" className="hy-btn" onClick={() => { setDialog({ kind: 'hero', line: gentleSkipNote(dialog.botId === 'wade' ? 'gym' : '') }); cheerUp('先跳過也沒關係。', { mood: 2 }) }}>先跳過</button>
-              </div>
-            )}
-          </section>
-
-          <section className="hy-card">
-            <h2 className="hy-card-title">跟 HY 說</h2>
-            <form className="hc-input" onSubmit={e => { e.preventDefault(); submitCommand(false) }}>
-              <input value={input} onChange={e => setInput(e.target.value)} placeholder="例如：去喝手沖咖啡、在家放空 1 小時" aria-label="文字控制主角" />
-              <button type="submit" className="hy-btn is-primary">出發</button>
-              <button type="button" className="hy-btn" onClick={() => submitCommand(true)}>加入許願</button>
-            </form>
-          </section>
-
-          <section className="hc-stats" aria-label="狀態">
-            {[['心情', stats.mood], ['體力', stats.stamina], ['飲食', stats.food], ['專注', stats.focus]].map(([k, v]) => (
-              <div key={k} className="hc-stat"><span>{k}</span><b>{v}</b></div>
-            ))}
-          </section>
-          {cheer && <p className="hy-note">{cheer}</p>}
-          </>
-          )}
-
-          {mode === 'day' && (
-            <>
-              <section className="hy-card">
-                <h2 className="hy-card-title">今日時間軸</h2>
-                <ol className="hc-timeline">
-                  {dayEvents.map(ev => (
-                    <li key={ev.id}>
-                      <PixelSprite id={ev.landmark === 'lab' ? 'p950157' : ev.landmark === 'home' ? 'xiaoyin' : 'hy'} name="" size={22} />
-                      <time>{ev.start}</time>
-                      <span>{ev.title}</span>
-                      {ev.calendar === 'draft' && <em>草稿</em>}
-                    </li>
-                  ))}
-                </ol>
-                {gaps.map(gap => (
-                  <article key={gap.id} className="hy-card needs-you hc-gap">
-                    <p><b className="hc-q">?</b> {gap.start}–{gap.end} 有 {gap.hours} 小時空檔</p>
-                    {matched && <p className="hy-lede">建議：{matched.title} → {landmarkById(matched.landmark).short}</p>}
-                    <div className="hc-actions">
-                      <button type="button" className="hy-btn is-primary" onClick={() => draftSuggest(matched || { title: '留一段空白', landmark: 'cafe', minutes: 60 }, gap)}>試排進今日草稿</button>
-                      <button type="button" className="hy-btn" onClick={() => { addWish(store(), matched || { title: '留一段空白', minutes: 60 }); refreshLocal() }}>存進許願清單</button>
-                    </div>
-                  </article>
-                ))}
-                {drafts.filter(d => d.date === pickedDate && d.status === 'draft').map(d => (
-                  <div key={d.id} className="hc-draft">
-                    <span>{d.start} {d.title}（本地草稿）</span>
-                    <button type="button" className="hy-btn" onClick={() => { completeDraft(store(), d.id); const logNow = loadDayLog(store(), today); saveDayLog(store(), today, { ...logNow, wishesDone: [...logNow.wishesDone, d.title] }); refreshLocal(); cheerUp('完成了，記上一筆。', { mood: 6 }) }}>完成這件</button>
-                    <button type="button" className="hy-btn" onClick={() => { returnDraftToWishlist(store(), d.id); refreshLocal(); setDialog({ kind: 'hero', line: '已回到許願箱，等下一個合適空檔。' }) }}>退回許願箱</button>
+            <section className="hc-card">
+              <div className="hy-card-head"><h2 className="hc-title">今日時間軸</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
+              <div className="hc-timeline-h">
+                {timelineNodes.map(node => node.type === 'gap' ? (
+                  <button key={node.id} type="button" className="hc-tl-node hc-tl-gap" onClick={() => draftSuggest(matched || HEAL_CARDS[2], node)}>
+                    <span className="hc-qball">?</span>
+                    <span className="hc-gapchip">空檔 {node.hours} 小時</span>
+                  </button>
+                ) : (
+                  <div key={node.id} className="hc-tl-node">
+                    <span className="hc-tl-dot" />
+                    <time>{node.start}</time>
+                    <small>{node.title}</small>
                   </div>
                 ))}
-              </section>
-
-              <section className="hy-card">
-                <h2 className="hy-card-title">附近的 Bot</h2>
-                <div className="hc-near">
-                  {(nearby.length ? nearby : cityBots().slice(0, 6)).map(bot => (
-                    <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id)}>
-                      <PixelSprite id={bot.id} name={bot.name} size={36} ping={bot.ping} />
-                      <span>{bot.name}</span>
-                    </button>
-                  ))}
+              </div>
+              <div className="hc-heals">
+                {HEAL_CARDS.map(card => (
+                  <button key={card.title} type="button" className="hc-heal" onClick={() => draftSuggest(card, gaps[0])}>
+                    <b>{card.title}</b>
+                    <small>{card.minutes}分</small>
+                  </button>
+                ))}
+              </div>
+              {drafts.filter(d => d.date === pickedDate && d.status === 'draft').map(d => (
+                <div key={d.id} className="hc-draft">
+                  <span>{d.start} {d.title}（本地草稿）</span>
+                  <button type="button" className="hc-btn" onClick={() => { completeDraft(store(), d.id); const logNow = loadDayLog(store(), today); saveDayLog(store(), today, { ...logNow, wishesDone: [...logNow.wishesDone, d.title] }); refreshLocal(); cheerUp('完成了，記上一筆。', { mood: 6 }) }}>完成這件</button>
+                  <button type="button" className="hc-btn" onClick={() => { returnDraftToWishlist(store(), d.id); refreshLocal(); setDialog({ kind: 'hero', line: '已回到許願箱，等下一個合適空檔。' }) }}>退回許願箱</button>
                 </div>
-                <h3 className="hc-sub">Live City Feed</h3>
-                <ul className="hc-feed">
-                  {(activity.feed || []).map(row => <li key={row.id}><b>{row.name}</b> {row.text}</li>)}
-                </ul>
-              </section>
-            </>
-          )}
+              ))}
+            </section>
 
-          <section className="hy-card">
-            <h2 className="hy-card-title">許願清單</h2>
-            <form className="hc-wish-form" onSubmit={e => { e.preventDefault(); addWish(store(), { title: wishTitle, category: wishCat, minutes: wishMin }); setWishTitle(''); refreshLocal() }}>
-              <input value={wishTitle} onChange={e => setWishTitle(e.target.value)} placeholder="新增一個想做的事" aria-label="許願內容" />
-              <select value={wishCat} onChange={e => setWishCat(e.target.value)} aria-label="分類">
-                {WISH_CATEGORIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-              </select>
-              <input type="number" min="15" step="15" value={wishMin} onChange={e => setWishMin(Number(e.target.value))} aria-label="估時（分）" />
-              <button type="submit" className="hy-btn is-primary">加入許願</button>
-            </form>
-            <WishList wishes={wishes} onRemove={id => { removeWish(store(), id); refreshLocal() }} />
-          </section>
-
-          <section className="hy-card">
-            <button type="button" className="hy-btn" disabled title="Phase 2 才會寫入 Google 行事曆">同步到 Google 行事曆（Phase 2 啟用）</button>
-            <p className="hy-note">Phase 1 只存在本機草稿，不會呼叫任何寫入 Google 行事曆的 API。</p>
-          </section>
-
-          {!evening && recapCard}
+            <section className="hc-card">
+              <h2 className="hc-title">Nearby Bots</h2>
+              <div className="hc-near">
+                {(nearby.length ? nearby : cityBots().slice(0, 6)).map(bot => (
+                  <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id)}>
+                    <PixelSprite id={bot.id} name={bot.name} size={44} ping={bot.ping} />
+                    <span>{bot.name}</span>
+                  </button>
+                ))}
+              </div>
+              <h3 className="hc-title" style={{ marginTop: 12, fontSize: 15 }}>Live City Feed</h3>
+              <ul className="hc-feed">
+                {(activity.feed || []).map(row => <li key={row.id}><b>{row.name}</b><span>{row.text}</span></li>)}
+              </ul>
+            </section>
+            {!evening && <RecapCard recap={recap} open={recapOpen} evening={evening} onToggle={() => setRecapOpen(v => !v)} />}
+          </div>
         </div>
-      </div>
+      )}
+
+      {mode === 'week' && (
+        <div className="hc-layout">
+          <section className="hc-card">
+            <h2 className="hc-title">這一週的節奏</h2>
+            <div className="hc-week">
+              {weekDays.map(day => {
+                const evs = dayRows(day)
+                const g = findGaps(evs, day)
+                const rhythm = weekRhythm(evs, g, day)
+                const busy = Math.min(8, evs.reduce((n, e) => n + (Number(e.durationMin) || 60), 0) / 60)
+                const free = Math.min(8, g.reduce((n, x) => n + x.hours, 0))
+                const total = Math.max(1, busy + free)
+                return (
+                  <button key={day} type="button" className={'hc-week-day' + (day === today ? ' is-today' : '')} onClick={() => { setPickedDate(day); setMode('day') }}>
+                    <span>週{WEEKDAY[weekdayUtc(day)]}</span>
+                    <PixelSprite id="hy" name="HY" size={28} />
+                    <b>{rhythm.title}</b>
+                    <small>{rhythm.sub}</small>
+                    <div className="hc-bar"><i className="is-busy" style={{ width: `${busy / total * 100}%` }} /><i className="is-free" style={{ width: `${free / total * 100}%` }} /></div>
+                    <small>忙 {busy.toFixed(0)} 小時 · 空檔 {free.toFixed(0)} 小時</small>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+          <div className="hc-week-bottom">
+            <section className="hc-card">
+              <h2 className="hc-title">每週城市足跡</h2>
+              <CityMap compact trail={[]} weather={weather} activity={activity} visitCounts={visitCounts} onPickLandmark={id => { setSelectedLm(id); setMode('day') }} />
+              <ul className="hc-visits">
+                {LANDMARKS.map(lm => <li key={lm.id}><span>{lm.short}</span><b>×{visitCounts[lm.id] || 0}</b></li>)}
+              </ul>
+            </section>
+            <section className="hc-card">
+              <h2 className="hc-title">週許願排程箱</h2>
+              {wishes.length === 0 && HEAL_CARDS.map(card => (
+                <div key={card.title} className="hc-wishrow">
+                  <span>{card.title}<small> · {card.minutes}分</small></span>
+                  <button type="button" className="hc-plus" onClick={() => { addWish(store(), card); refreshLocal() }}>+</button>
+                </div>
+              ))}
+              {wishes.map(w => (
+                <div key={w.id} className="hc-wishrow">
+                  <span>{w.title}<small> · {w.minutes}分</small></span>
+                  <button type="button" className="hc-plus" onClick={() => draftSuggest(w, gaps[0])}>+</button>
+                </div>
+              ))}
+              <div className="hc-gapcaps">
+                {weekDays.flatMap(day => findGaps(dayRows(day), day).slice(0, 1).map(gap => (
+                  <button key={gap.id} type="button" className="hc-gapcap" onClick={() => { setPickedDate(day); draftSuggest(wishes[0] || HEAL_CARDS[1], gap) }}>
+                    週{WEEKDAY[weekdayUtc(day)]} 空檔 {gap.hours} 小時
+                  </button>
+                )))}
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {mode === 'calendar' && (
+        <div className="hc-cal">
+          <section className="hc-card">
+            <div className="hc-cal-grid">
+              <div className="hc-cal-h" />
+              {weekDays.map(day => <div key={day} className="hc-cal-h">週{WEEKDAY[weekdayUtc(day)]} {day.slice(8)}</div>)}
+              {HOURS.map(hour => (
+                <CalendarRow
+                  key={hour}
+                  hour={hour}
+                  days={weekDays}
+                  weekEvents={weekEvents}
+                  drafts={drafts}
+                  schedDemo={schedDemo}
+                  wishes={wishes}
+                  onPickGap={(day, gap) => { setPickedDate(day); draftSuggest(matchWishToGap(wishes, gap) || HEAL_CARDS[0], gap) }}
+                />
+              ))}
+            </div>
+          </section>
+          <div className="hc-panel">
+            <section className="hc-card">
+              <div className="hc-face" style={{ width: 88 }}><PixelSprite id="hy" name="HY" size={56} /><span>HY</span></div>
+              <p className="hc-speech">{mood.line}</p>
+            </section>
+            <section className="hc-card">
+              <h2 className="hc-title">快速許願清單</h2>
+              <div className="hc-quick">
+                {(wishes.length ? wishes : HEAL_CARDS).map(w => (
+                  <button key={w.id || w.title} type="button" onClick={() => draftSuggest(w, gaps[0])}>
+                    <span>{w.title}<small style={{ display: 'block' }}>{w.minutes}分</small></span>
+                    <span>＋</span>
+                  </button>
+                ))}
+              </div>
+              <form className="hc-input" onSubmit={e => { e.preventDefault(); if (input.trim()) { addWish(store(), { title: input.trim(), minutes: 45 }); setInput(''); refreshLocal() } }}>
+                <input value={input} onChange={e => setInput(e.target.value)} placeholder="新增一個想做的事" aria-label="許願內容" />
+                <button type="submit" className="hc-btn is-primary">加入</button>
+              </form>
+              {wishes.map(w => (
+                <div key={w.id} className="hc-wishrow">
+                  <span>{w.title}</span>
+                  <button type="button" className="hc-btn" onClick={() => { removeWish(store(), w.id); refreshLocal() }}>刪除</button>
+                </div>
+              ))}
+            </section>
+          </div>
+        </div>
+      )}
+      <p className="hy-note">Phase 1 只存在本機草稿，不會呼叫任何寫入 Google 行事曆的 API。{schedDemo ? ` ${DEMO_NOTE}` : ''}</p>
     </div>
   )
 }
 
-function WishList({ wishes, onRemove }) {
-  if (!wishes.length) return <p className="hy-empty">許願箱是空的。想到什麼就寫下來，遇到空檔再配對。</p>
+function RecapCard({ recap, open, evening, onToggle }) {
   return (
-    <ul className="hc-wishes">
-      {wishes.map(w => (
-        <li key={w.id}>
-          <span>{w.title}</span>
-          <small>{WISH_CATEGORIES.find(c => c.id === w.category)?.label || '生活'} · {w.minutes} 分</small>
-          <button type="button" className="hy-btn" onClick={() => onRemove(w.id)}>刪除</button>
-        </li>
-      ))}
-    </ul>
+    <section className={'hc-card hc-recap' + (evening ? ' is-evening' : '')}>
+      <div className="hy-card-head">
+        <h2 className="hc-title">3 行今日小報</h2>
+        <button type="button" className="hc-btn" onClick={onToggle}>{open ? '收合小報' : '展開小報'}</button>
+      </div>
+      {evening && !open && <p className="hy-lede">晚上了，今日小報已準備好。</p>}
+      {open && <ol className="hc-recap-lines">{recap.map(line => <li key={line}>{line}</li>)}</ol>}
+    </section>
+  )
+}
+
+function CalendarRow({ hour, days, weekEvents, drafts, schedDemo, onPickGap }) {
+  return (
+    <>
+      <div className="hc-cal-t">{String(hour).padStart(2, '0')}:00</div>
+      {days.map(day => {
+        const evs = mergeDraftsIntoDay(schedDemo ? demoDayEvents(day) : eventsOn(weekEvents, day), drafts, day)
+        const gaps = findGaps(evs, day)
+        const hourEvents = evs.filter(e => {
+          const s = hmToMin(e.start)
+          return s != null && s >= hour * 60 && s < (hour + 1) * 60
+        })
+        const gap = gaps.find(g => {
+          const s = hmToMin(g.start)
+          return s != null && s >= hour * 60 && s < (hour + 1) * 60
+        })
+        return (
+          <div key={day + hour} className="hc-cal-cell">
+            {hourEvents.map(ev => (
+              <button key={ev.id} type="button" className="hc-ev" data-k={ev.landmark}>
+                {ev.title}
+                <small>{ev.start}–{ev.end} · {personById(eventBot(ev))?.name}</small>
+              </button>
+            ))}
+            {gap && <button type="button" className="hc-freebox" onClick={() => onPickGap(day, gap)}>空檔 {gap.hours} 小時 ?</button>}
+          </div>
+        )
+      })}
+    </>
   )
 }
