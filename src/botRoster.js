@@ -7,7 +7,7 @@
 // persona：人設與記憶頁（/agent/:id）的 id。source：待辦資料裡的 _source 標記。
 // ownerId：Wade 在 HY Life OS 既有的身分代號，與 agent 對齊為 fitness。
 // staticInfo：Life 島卡片只顯示 intro，不讀待辦、記憶或 roster 狀態。
-// dept／spot：K 組四人的部門標示與島上站位偏移（相對總部，世界座標，只是裝飾，不寫入任何資料）。
+// dept／spot：K 組四人的部門資料與島上站位偏移（相對總部，世界座標，只是裝飾，不寫入任何資料）。島上名牌只顯示名稱，不帶 K100／K200／K300。
 // parent：只決定 AI 軍團頁排在哪位核心底下。選核心篩專案時不含組員。
 export const ROSTER = [
   { id: 'hy', group: 'helper', name: 'HY', role: '個人核心・總管', post: '隱地島隊長', island: 'life', zone: 'dojo', kind: 'hy',
