@@ -32,16 +32,21 @@ export function walkedPct(hm) {
   return timelinePct(min)
 }
 
-export function eventGlyph(ev) {
+export function eventCategory(ev) {
   const title = String(ev?.title || '')
-  const hour = Math.floor((hmToMin(ev?.start) ?? 12 * 60) / 60)
-  if (/健檢|保養|skin/i.test(title) || ev?.landmark === 'care') return '✨'
-  if (ev?.landmark === 'lab' || ev?.calendar === 'work' || /會議|站會|開發/.test(title)) return '💼'
-  if (ev?.calendar === 'family' || ev?.landmark === 'home') return '📜'
-  if (ev?.landmark === 'gym' || ev?.landmark === 'park') return '🌿'
-  if (hour < 10) return '☀️'
-  if (hour >= 19) return '🌙'
-  return '📜'
+  if (/飛|航班|機場|出國|高鐵|火車|移動|通勤/.test(title)) return 'move'
+  if (/閱讀|讀書|書/.test(title)) return 'read'
+  if (/吃|餐|飯|碗|午餐|晚餐|早餐|食/.test(title) || ev?.landmark === 'cafe') return 'food'
+  if (/健檢|保養|skin/i.test(title) || ev?.landmark === 'care') return 'care'
+  if (ev?.landmark === 'gym' || /健身|重訓|運動|跑步/.test(title)) return 'gym'
+  if (ev?.calendar === 'family' || ev?.landmark === 'home' || /家庭|家人/.test(title)) return 'home'
+  if (ev?.landmark === 'lab' || ev?.calendar === 'work' || /會議|站會|開發/.test(title)) return 'work'
+  if (ev?.landmark === 'park' || ev?.landmark === 'dojo') return 'rest'
+  return 'note'
+}
+
+export function eventGlyph(ev) {
+  return eventCategory(ev)
 }
 
 export function clusterNearby(events, nearMin = NEAR_MIN) {
@@ -59,7 +64,7 @@ export function clusterNearby(events, nearMin = NEAR_MIN) {
   return clusters
 }
 
-export function layoutAdventureNodes(events, gaps, { nearMin = NEAR_MIN } = {}) {
+export function layoutAdventureNodes(events, gaps, { nearMin = NEAR_MIN, nightRest = null } = {}) {
   const nodes = []
   for (const cluster of clusterNearby(events, nearMin)) {
     const primary = cluster.items[0]
@@ -74,12 +79,14 @@ export function layoutAdventureNodes(events, gaps, { nearMin = NEAR_MIN } = {}) 
       startMin,
       pct: timelinePct(startMin),
       glyph: eventGlyph(primary),
+      category: eventCategory(primary),
     })
   }
   for (const gap of gaps || []) {
     const a = hmToMin(gap.start)
     const b = hmToMin(gap.end)
     if (a == null || b == null) continue
+    if (a >= 21 * 60 + 30) continue
     const mid = (a + b) / 2
     nodes.push({
       type: 'gap',
@@ -89,6 +96,19 @@ export function layoutAdventureNodes(events, gaps, { nearMin = NEAR_MIN } = {}) 
       startMin: mid,
       pct: timelinePct(mid),
       hours: gap.hours,
+    })
+  }
+  if (nightRest) {
+    const startMin = hmToMin(nightRest.start) ?? (21 * 60 + 30)
+    nodes.push({
+      type: 'night',
+      id: nightRest.id,
+      gap: nightRest,
+      start: nightRest.start,
+      startMin,
+      pct: timelinePct(startMin + 40),
+      hours: nightRest.hours,
+      label: nightRest.label || '夜間休息段',
     })
   }
   nodes.sort((a, b) => a.startMin - b.startMin || String(a.id).localeCompare(String(b.id)))

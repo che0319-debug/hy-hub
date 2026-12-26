@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { ROSTER } from '../src/botRoster.js'
 import { BOT_COLORS } from '../src/life-island/bots.js'
 import { cityBots, cityCast, heroCast, botColor } from '../src/hy-city/cast.mjs'
-import { findGaps, gapThresholdMin } from '../src/hy-city/gaps.mjs'
+import { findGaps, findExploreGaps, findNightRest, gapThresholdMin } from '../src/hy-city/gaps.mjs'
 import {
   addDraft, addWish, autoReturnUnfinished, containsFailLabel, loadDrafts, loadWishlist,
   memoryStore, returnDraftToWishlist,
@@ -19,7 +19,6 @@ import { pickMapPings, cityActivityFromPayload, emptyActivity } from '../src/hy-
 import { heroExpression, liveHeroLine } from '../src/hy-city/mood.mjs'
 import { weekLifeBars, weekHighlight, countLifeDomains } from '../src/hy-city/progress.mjs'
 import { isEmptySlotEvent, isDailyRoutineEvent, withoutEmptySlots, highlightEvents } from '../src/hy-city/filters.mjs'
-import { findExploreGaps } from '../src/hy-city/gaps.mjs'
 import { clusterOverlaps, pickPrimaryEvent } from '../src/hy-city/conflicts.mjs'
 import { assignGapRecommendations, dayTheme, nextSevenHighlights, recommendForGap, weekRhythmGaps } from '../src/hy-city/weekTheme.mjs'
 import { layoutAdventureNodes, lanesOverlap, nodeAnchor, timelinePct, walkedPct, TL_HOURS } from '../src/hy-city/timeline.mjs'
@@ -27,6 +26,8 @@ import {
   buildRecDetail, loadRecState, markRecAgreed, markRecCancelled, nextPendingId,
   pendingRecIds, saveRecSuggestion,
 } from '../src/hy-city/recReview.mjs'
+import { detectScene, heatEdges, sceneCapsuleText, trailSpots } from '../src/hy-city/scenes.mjs'
+import { dayHasConflict, dayRhythm, isFutureGap, weekBalance, weekRhythmLine } from '../src/hy-city/lifeStats.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -118,14 +119,30 @@ test('3 行今日小報固定三行，且不含失敗／逾期', () => {
     tomorrowEvents: [{ start: '09:00', title: '晨會' }, { start: '07:10', title: '梳洗/儀態' }],
     activity: { offline: false, feed: [{ name: 'HY', text: 'HY City 開發中' }], bots: {} },
     today: '2026-12-26',
+    hm: '20:00',
   })
   assert.equal(lines.length, 3)
+  assert.match(lines[0], /已完成/)
   assert.match(lines[0], /19:00/)
   assert.match(lines[0], /skin bar/)
   assert.equal(/梳洗|【空檔】/.test(lines.join('')), false)
-  assert.match(lines[1], /HY City 開發/)
+  assert.match(lines[1], /待會行程/)
   assert.match(lines[2], /晨會/)
   assert.equal(lines.some(containsFailLabel), false)
+})
+
+test('小報依台北時間拆成已完成與待會，不把未開始行程寫成今天去了', () => {
+  const events = [
+    { start: '09:00', title: 'ITRI 站會', landmark: 'lab', location: '工研院' },
+    { start: '19:00', title: 'skin bar', landmark: 'care', location: '保養館' },
+  ]
+  const afternoon = buildDailyRecap({ events, tomorrowEvents: [], today: '2026-12-26', hm: '17:45' })
+  assert.match(afternoon[0], /已完成/)
+  assert.match(afternoon[0], /09:00/)
+  assert.equal(/19:00/.test(afternoon[0]), false)
+  assert.match(afternoon[1], /待會行程/)
+  assert.match(afternoon[1], /19:00/)
+  assert.equal(/今天去了/.test(afternoon.join('')), false)
 })
 
 test('文字控制：喝咖啡與在家放空', () => {
@@ -218,7 +235,11 @@ test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 AP
   assert.match(page, /hc-domaincaps/)
   assert.match(page, /未來七天重點/)
   assert.match(page, /本週節奏缺口/)
-  assert.match(page, /推薦行程詳情卡/)
+  assert.match(page, /待審推薦詳情卡/)
+  assert.match(page, /未來 7 天/)
+  assert.match(page, /重播本週/)
+  assert.match(page, /本週節奏一句總評/)
+  assert.match(page, /scenes.mjs|detectScene/)
   assert.match(page, /送出建議/)
   assert.match(page, />同意</)
   assert.match(page, />取消</)
@@ -236,6 +257,8 @@ test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 AP
   const css = readFileSync(new URL('../src/hy-city/hy-city.css', import.meta.url), 'utf8')
   assert.match(css, /#FAF6EE/)
   assert.match(css, /#7E9F77/)
+  assert.equal(/min-height:\s*calc\(100vh - 130px\)/.test(css), false)
+  assert.match(css, /object-fit:fill/)
   assert.equal(/#1[Dd]4[Ee][Dd]8/.test(css), false)
   assert.equal(/POST.*calendar|saveCalendar|writeCalendar/.test(api), false)
   const stops = trailStops([{ landmark: 'lab', start: '09:00', title: '站會' }, { landmark: 'home', start: '19:00', title: '回家' }])
@@ -406,6 +429,46 @@ test('推薦詳情卡含理由，同意／取消／建議會留下本機狀態',
   markRecAgreed(store, 'b', { gap, rec })
   assert.equal(loadRecState(store).b.status, 'agreed')
   assert.deepEqual(pendingRecIds(ids, loadRecState(store)), ['c'])
+})
+
+test('場景引擎依真實關鍵字換景，預設新竹日常', () => {
+  assert.equal(detectScene([{ title: 'ITRI 站會', location: '工研院' }]).id, 'hsinchu')
+  assert.equal(detectScene([{ title: '南港研討會', location: '台北' }]).id, 'taipei')
+  assert.equal(detectScene([{ title: '回雲林看爸媽' }]).id, 'yunlin')
+  assert.equal(detectScene([{ title: '宜蘭溫泉出遊' }]).id, 'travel')
+  assert.equal(detectScene([{ title: '飛往東京', location: '桃園機場' }]).id, 'airport')
+  assert.equal(sceneCapsuleText(detectScene([]), { auto: true }), '自動：新竹日常')
+  assert.deepEqual(trailSpots('taipei', [{ title: '高鐵北上' }, { title: '信義商務拜訪' }]), ['hsr', 'tower'])
+  const edges = heatEdges([['lab', 'home'], ['lab', 'home'], ['home', 'care']])
+  assert.equal(edges.find(e => e.from === 'home' && e.to === 'lab' || e.from === 'lab' && e.to === 'home').count, 2)
+})
+
+test('21:30 後改夜間休息，探索空檔不再跨進深夜', () => {
+  const gaps = findExploreGaps([{ start: '19:00', end: '20:00', title: 'skin bar' }], '2026-12-26')
+  assert.equal(gaps.some(g => g.start >= '21:30'), false)
+  const night = findNightRest('2026-12-26')
+  assert.equal(night.label, '夜間休息段')
+  assert.equal(night.start, '21:30')
+})
+
+test('日週節奏與衝突、未來空檔只用真實時數', () => {
+  const rhythm = dayRhythm([
+    { start: '09:00', end: '12:00', title: '站會' },
+    { start: '11:00', end: '13:00', title: '會議' },
+  ])
+  assert.equal(rhythm.busyH, 4)
+  assert.ok(rhythm.freeH > 0)
+  assert.equal(dayHasConflict([
+    { id: 'a', start: '09:00', end: '12:00', title: '請假' },
+    { id: 'b', start: '09:30', end: '10:30', title: '專案會議', calendar: 'work' },
+  ]), true)
+  const bal = weekBalance([[{ start: '09:00', end: '11:00', title: '站會', calendar: 'work', landmark: 'lab', date: '2026-12-21' }]])
+  assert.ok(bal.busyH > 0)
+  assert.match(weekRhythmLine(bal), /忙碌/)
+  assert.equal(isFutureGap({ date: '2026-12-21', start: '10:00', end: '12:00' }, '2026-12-26', '12:00'), false)
+  assert.equal(isFutureGap({ date: '2026-12-27', start: '10:00', end: '12:00' }, '2026-12-26', '12:00'), true)
+  assert.equal(isFutureGap({ date: '2026-12-26', start: '10:00', end: '12:00' }, '2026-12-26', '17:45'), false)
+  assert.equal(isFutureGap({ date: '2026-12-26', start: '19:00', end: '21:00' }, '2026-12-26', '17:45'), true)
 })
 
 test('路由與導覽有獨立 HY City，且不改 life-island 路徑', () => {

@@ -11,7 +11,7 @@
 .hc-page *{box-sizing:border-box}
 .hc-page .hy-card,.hc-card{
   background:var(--hc-card); border:1px solid var(--hc-line); border-radius:16px;
-  box-shadow:var(--hc-shadow); padding:10px 12px;
+  box-shadow:var(--hc-shadow); padding:12px 14px;
 }
 .hc-page .hy-btn,.hc-btn{
   min-height:40px; padding:0 12px; border-radius:999px; border:1px solid var(--hc-line);
@@ -47,13 +47,15 @@
 
 .hc-layout{display:flex; flex-direction:column; gap:8px}
 .hc-map{
-  position:relative; width:100%; aspect-ratio:4/3; border-radius:16px; overflow:hidden;
+  position:relative; width:100%; aspect-ratio:1152/864; border-radius:16px; overflow:hidden;
   border:1px solid var(--hc-line); background:#F4EFE4; box-shadow:var(--hc-shadow);
 }
-.hc-map.is-mini{aspect-ratio:4/3; max-height:240px}
-.hc-map-base{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+.hc-map.is-mini{aspect-ratio:1152/864; max-height:none}
+.hc-map-base,.hc-map-art{position:absolute; inset:0; width:100%; height:100%; object-fit:fill; display:block}
 .hc-paths{position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
-.hc-trail{stroke:#E08A4A; stroke-width:1.8; stroke-linecap:round; stroke-dasharray:2.2 1.8; filter:drop-shadow(0 0 1.6px #F0C36A)}
+.hc-trail{stroke:#E08A4A; stroke-width:1.8; stroke-linecap:round; stroke-dasharray:1.4 1.6; filter:drop-shadow(0 0 2.2px #F0C36A)}
+.hc-heat{stroke:#E0A04A; stroke-linecap:round; filter:drop-shadow(0 0 2.4px #F0C36A)}
+.hc-hsrtrail{stroke:#E0A04A; stroke-width:1.3; stroke-dasharray:1.6 1.3; filter:drop-shadow(0 0 2px #F0C36A)}
 .hc-trail-stamp{
   position:absolute; transform:translate(-50%,-50%); z-index:5; pointer-events:none;
   padding:1px 5px; border-radius:999px; background:#FFF4D6; border:1px solid #C48A2A;
@@ -67,6 +69,21 @@
   font-size:11px; font-weight:700; box-shadow:0 2px 6px rgba(90,70,40,.16); white-space:nowrap;
 }
 .hc-bldg.is-sel .hc-bldg-name{background:var(--hc-sage); color:#fff; border-color:#4E6A48}
+.hc-bldg.is-dim{opacity:.38; filter:saturate(.28)}
+.hc-bldg.is-glow .hc-bldg-name{box-shadow:0 0 0 3px rgba(234,179,72,.35), 0 0 12px rgba(240,195,106,.7)}
+.hc-scenecap{position:absolute; left:8px; top:8px; z-index:8}
+.hc-scenecap-btn{
+  min-height:32px; padding:0 10px; border-radius:999px; border:1px solid #C48A2A;
+  background:#FFF4D6; color:#6A4310; font:inherit; font-size:12px; font-weight:700; cursor:pointer;
+}
+.hc-scenemenu{
+  margin-top:6px; display:flex; flex-direction:column; gap:4px; padding:6px;
+  background:#FFFDF9; border:1px solid var(--hc-line); border-radius:12px; box-shadow:var(--hc-shadow);
+}
+.hc-scenemenu button{
+  min-height:36px; border:0; background:var(--hc-sand); border-radius:10px; font:inherit; font-size:12px; cursor:pointer; text-align:left; padding:0 10px;
+}
+.hc-scenemenu button.is-auto{background:var(--hc-sage); color:#fff; font-weight:700}
 .hc-resident,.hc-hero{z-index:4}
 .hc-hero{display:flex; flex-direction:column; align-items:center; gap:1px}
 .hc-bubble{
@@ -159,10 +176,23 @@
 
 .hc-week{display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px}
 .hc-week-day{
-  display:flex; flex-direction:column; gap:4px; min-height:148px; padding:8px 6px;
-  border:1px solid var(--hc-line); border-radius:14px; background:#fff; font:inherit; text-align:left; cursor:pointer; color:var(--hc-ink);
+  display:flex; flex-direction:column; gap:3px; min-height:0; max-height:128px; overflow:hidden; padding:7px 6px;
+  border:1px solid var(--hc-line); border-radius:14px; background:#FFFDF9; font:inherit; text-align:left; cursor:pointer; color:var(--hc-ink);
 }
+.hc-week-day small,.hc-week-day b{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%}
 .hc-week-day.is-today{outline:2px solid var(--hc-sage)}
+.hc-week-day.is-picked{outline:2px solid #C48A2A; background:#FFF8EE}
+.hc-week-conflict{
+  display:inline-flex; align-self:flex-start; padding:1px 7px; border-radius:999px;
+  background:#F8E7B8; color:#8A5A20; font-size:11px; font-weight:700;
+}
+.hc-week-bar{display:flex; height:8px; border-radius:999px; overflow:hidden; background:#E4EFD8; margin-top:4px}
+.hc-week-bar b{display:block; height:100%; background:#E0A04A}
+.hc-week-bar span{display:block; height:100%; background:#A8C4A0}
+.hc-week-balance{display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px}
+.hc-week-balance span{display:inline-flex; padding:4px 10px; border-radius:999px; background:var(--hc-sand); font-size:12px; font-weight:700}
+.hc-rhythmline{margin:8px 0 0; font-size:13px; line-height:1.5}
+.hc-replaybar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 0}
 .hc-week-day > span{white-space:nowrap}
 .hc-week-day b{font-size:13px}
 .hc-week-day small{color:var(--hc-muted); font-size:11px; line-height:1.35}
@@ -225,7 +255,33 @@
 .hc-evwrap{margin-bottom:4px}
 .hc-quick{display:flex; flex-direction:column; gap:8px; max-height:calc(100vh - 320px); overflow:auto}
 .hc-quick button{display:flex; justify-content:space-between; align-items:center; width:100%; min-height:52px; padding:8px 12px; border:1px solid var(--hc-line); border-radius:14px; background:var(--hc-sand); font:inherit; cursor:pointer; text-align:left}
-.hc-wishpane .hc-card{min-height:calc(100vh - 130px)}
+.hc-wishpane{display:flex; flex-direction:column; gap:8px; min-height:0}
+.hc-wishpane .hc-card{min-height:0}
+.hc-calrange{display:flex; gap:6px; margin:0 0 8px}
+.hc-calrange button{min-height:36px; padding:0 12px; border-radius:999px; border:1px solid var(--hc-line); background:var(--hc-sand); font:inherit; font-size:13px; cursor:pointer}
+.hc-calrange button.is-on{background:var(--hc-sage); color:#fff; border-color:var(--hc-sage); font-weight:700}
+.hc-recnav{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px}
+.hc-recnav span{font-size:12px; color:var(--hc-muted); font-weight:700}
+.hc-botbadge{
+  display:inline-flex; align-items:center; gap:3px; margin-top:2px;
+  padding:1px 5px 1px 1px; border-radius:999px; background:#FFFDF9; border:1px solid var(--hc-line);
+  font-size:9px; font-weight:700; color:var(--hc-ink);
+}
+.hc-botbadge img{width:14px; height:14px; border-radius:50%; object-fit:cover}
+.hc-ev{position:relative; padding-bottom:4px}
+.hc-domainbars{display:flex; flex-direction:column; gap:8px; margin-top:8px}
+.hc-domainbar{display:grid; grid-template-columns:40px 1fr auto; gap:6px; align-items:center; font-size:12px}
+.hc-domainbar i{display:block; height:8px; border-radius:999px; background:var(--hc-sand); overflow:hidden}
+.hc-domainbar b{display:block; height:100%; background:#C4A882}
+.hc-nightchip{
+  display:inline-flex; margin-top:4px; padding:2px 8px; border-radius:999px;
+  background:#E8E2D6; color:#6A6258; font-size:11px; white-space:nowrap;
+}
+.hc-pacepill{
+  display:inline-flex; align-items:center; min-height:28px; padding:0 10px; border-radius:999px;
+  background:#E4EFD8; color:#3F5A3A; font-size:12px; font-weight:700; white-space:nowrap;
+}
+.hc-freebox b{font-size:11px}
 
 .hc-adv{position:relative; padding:0 8px 0; min-height:0}
 .hc-adv-hours{position:relative; height:16px; margin:68px 22px 4px}
@@ -263,10 +319,17 @@
 @keyframes hc-bob{50%{transform:translate(-50%, calc(-50% - 3px))}}
 @media (min-width:900px){
   .hc-layout.is-day,.hc-layout.is-week{display:grid; grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr); gap:10px; align-items:stretch}
-  .hc-layout.is-day .hc-map,.hc-layout.is-week .hc-map{position:sticky; top:8px; max-height:calc(100vh - 210px); aspect-ratio:auto; height:calc(100vh - 210px)}
-  .hc-layout.is-day .hc-panel,.hc-layout.is-week .hc-panel{min-height:calc(100vh - 210px)}
-  .hc-layout.is-week .hc-mapcard{display:flex; flex-direction:column; min-height:calc(100vh - 210px)}
-  .hc-layout.is-week .hc-map{flex:1; height:auto; max-height:none}
+  .hc-layout.is-day .hc-map,.hc-layout.is-week .hc-map{
+    position:sticky; top:8px; width:100%; height:auto; max-height:calc(100vh - 168px);
+    aspect-ratio:1152/864;
+  }
+  .hc-layout.is-day .hc-panel,.hc-layout.is-week .hc-panel{min-height:0}
+  .hc-layout.is-week .hc-mapcard{display:flex; flex-direction:column; min-height:0}
+  .hc-layout.is-week .hc-map{flex:none; height:auto; max-height:calc(100vh - 318px)}
+  .hc-layout.is-week .hc-mapcard{max-height:calc(100vh - 250px)}
+  .hc-cal{align-items:stretch; min-height:calc(100vh - 118px)}
+  .hc-wishpane{max-height:calc(100vh - 118px)}
+  .hc-wishpane .hc-quick{max-height:160px}
 }
 @media (max-width:899px){
   .hc-week{grid-template-columns:1fr 1fr}
