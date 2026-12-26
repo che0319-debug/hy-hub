@@ -39,14 +39,20 @@ export default function AdventureTimeline({
                 <span className="hc-nightchip">夜間休息段</span>
               </div>
             ) : (
-              <button type="button" className="hc-adv-quest" data-k={node.event.landmark} onClick={() => onPickEvent?.(node.event)}>
+              <button type="button" className={'hc-adv-quest' + (node.event.lifeLog ? ' is-log' : '')} data-k={node.event.landmark} onClick={() => onPickEvent?.(node.event)}>
                 <span className="hc-adv-badge" data-k={node.event.landmark}>
                   <PlaceIcon landmark={node.event.landmark} title={node.event.title} category={node.category} size={16} />
                 </span>
                 <span className="hc-adv-scroll">
                   <i>{node.event.start}</i>
-                  <b>{landmarkById(node.event.landmark).short}</b>
-                  <em>{node.event.title}{node.extras?.length ? ` +${node.extras.length}` : ''}</em>
+                  {node.event.lifeLog ? (
+                    <small className="hc-logbadge">{node.event.botName || 'Bot'} · {node.event.title}</small>
+                  ) : (
+                    <>
+                      <b>{landmarkById(node.event.landmark).short}</b>
+                      <em>{node.event.title}{node.extras?.length ? ` +${node.extras.length}` : ''}</em>
+                    </>
+                  )}
                 </span>
               </button>
             )}

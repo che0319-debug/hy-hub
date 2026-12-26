@@ -40,7 +40,7 @@ export function recReason({ gap, rec, rhythmGaps = [] } = {}) {
   const gapText = `這段 ${gap?.start || ''}–${gap?.end || ''} 有 ${hours} 小時空檔，長度夠排「${rec?.title || '這項推薦'}」。`
   const why = facet
     ? `本週「${facet.label}」偏少，先用這張卡補上。`
-    : '用來補齊本週節奏，且不會寫進 Google 行事曆，除非你同意。'
+    : '用來補齊本週節奏。同意後仍要再確認，才會寫入個人主曆。'
   return `${gapText}${why}`
 }
 

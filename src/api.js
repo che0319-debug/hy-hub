@@ -1,6 +1,21 @@
 import { authHeaders } from './auth'
 import { parseOfficeSettings } from './lib/officeAiDefaults.mjs'
 import { extractKanbanMilestones } from './lib/officeKanban.mjs'
+import {
+  deleteLifeLogApi,
+  deleteWishlistApi,
+  fetchDailyBriefApi,
+  fetchDailyMapUrl as fetchDailyMapUrlApi,
+  fetchLifeLogApi,
+  fetchRecommendationsApi,
+  fetchWeekScheduleApi,
+  fetchWeeklyMapUrl as fetchWeeklyMapUrlApi,
+  fetchWishlistApi,
+  patchWishlistApi,
+  postCalendarApproveApi,
+  postLifeLogApi,
+  postWishlistApi,
+} from './hy-city/cityApi.mjs'
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 
@@ -322,17 +337,60 @@ export async function fetchTodaySchedule() {
   return res.json();
 }
 
+function cityCtx() {
+  return { base: API_BASE, headers: { ...authHeaders() } }
+}
+
 export async function fetchWeekSchedule(opts = {}) {
-  const params = new URLSearchParams()
-  if (opts.start) params.set('start', opts.start)
-  if (opts.days) params.set('days', String(opts.days))
-  const q = params.toString()
-  const res = await fetch(`${API_BASE}/api/hy-city/week-schedule${q ? `?${q}` : ''}`, {
-    headers: { ...authHeaders() },
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(`fetchWeekSchedule failed: ${res.status}`);
-  return res.json();
+  return fetchWeekScheduleApi(opts, cityCtx())
+}
+
+export async function fetchLifeLog(opts = {}) {
+  return fetchLifeLogApi(opts, cityCtx())
+}
+
+export async function postLifeLog(payload) {
+  return postLifeLogApi(payload, cityCtx())
+}
+
+export async function deleteLifeLog(id) {
+  return deleteLifeLogApi(id, cityCtx())
+}
+
+export async function fetchWishlist() {
+  return fetchWishlistApi(cityCtx())
+}
+
+export async function postWishlist(payload) {
+  return postWishlistApi(payload, cityCtx())
+}
+
+export async function patchWishlist(id, payload) {
+  return patchWishlistApi(id, payload, cityCtx())
+}
+
+export async function deleteWishlist(id) {
+  return deleteWishlistApi(id, cityCtx())
+}
+
+export async function fetchDailyBrief(opts = {}) {
+  return fetchDailyBriefApi(opts, cityCtx())
+}
+
+export async function fetchRecommendations(opts = {}) {
+  return fetchRecommendationsApi(opts, cityCtx())
+}
+
+export async function postCalendarApprove(payload) {
+  return postCalendarApproveApi(payload, cityCtx())
+}
+
+export async function fetchDailyMapUrl(date) {
+  return fetchDailyMapUrlApi(date, cityCtx())
+}
+
+export async function fetchWeeklyMapUrl(week) {
+  return fetchWeeklyMapUrlApi(week, cityCtx())
 }
 
 export async function fetchMobileState() {

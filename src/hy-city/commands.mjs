@@ -15,7 +15,7 @@ export function parseHeroCommand(text) {
   if (/咖啡|手沖/.test(raw)) return { type: 'move', title: raw, landmark: 'cafe', action: '去英語咖啡廳', minutes }
   if (/放空|休息|在家/.test(raw)) return { type: 'move', title: raw, landmark: 'home', action: hours ? `在家放空 ${hours} 小時` : '在家放空', minutes, hours }
   if (/健身|運動|重訓/.test(raw)) return { type: 'move', title: raw, landmark: 'gym', action: '活動身體', minutes }
-  if (/健檢|保養|皮膚|營養|輕食/.test(raw)) return { type: 'move', title: raw, landmark: 'care', action: '去保養館', minutes }
+  if (/skin\s*bar|美膚|皮膚|護膚|醫美|聯安|健檢|保養|髮廊|理髮|營養|輕食/i.test(raw)) return { type: 'move', title: raw, landmark: 'care', action: '去保養館', minutes }
   if (/工研院|上班|實驗室|科技園/.test(raw)) return { type: 'move', title: raw, landmark: 'lab', action: '前往科技園', minutes }
   if (/財經|投資|市場|金融/.test(raw)) return { type: 'move', title: raw, landmark: 'finance', action: '前往金融塔', minutes }
   if (/事業|樂川|提案|商業/.test(raw)) return { type: 'move', title: raw, landmark: 'biz', action: '前往商業中心', minutes }
