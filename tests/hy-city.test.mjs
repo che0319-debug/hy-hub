@@ -541,4 +541,5 @@ test('路由與導覽有獨立 HY City，且不改 life-island 路徑', () => {
   assert.match(main, /path="life-island"/)
   assert.match(nav, /\/hy-city/)
   assert.match(side, /HY City/)
+  assert.match(main, /defaultHomePath/)
 })

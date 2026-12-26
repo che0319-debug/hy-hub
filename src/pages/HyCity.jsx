@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import '../hy-city/hy-city.css'
 import {
   deleteWishlist, fetchDailyBrief, fetchIslandActivity, fetchLifeLog,
@@ -55,6 +56,9 @@ import { approveRequestBody, buildApproveDraft } from '../hy-city/calendarApprov
 import {
   buildMiniChatBubbles, cacheShortAnswer, chipNeedsText, isCacheQuestion,
 } from '../hy-city/miniChat.mjs'
+import MobileHyCity from '../hy-city/MobileHyCity'
+import useMobileViewport from '../hy-city/useMobileViewport'
+import { cityTabPath, parseCityTab } from '../hy-city/mobileHome.mjs'
 
 const MODES = [
   { id: 'day', label: '日景' },
@@ -114,6 +118,9 @@ function calendarDays(range, today, weekStart) {
 
 export default function HyCity() {
   const today = taipeiYmd()
+  const mobile = useMobileViewport()
+  const location = useLocation()
+  const navigate = useNavigate()
   const [mode, setMode] = useState('day')
   const [pickedDate, setPickedDate] = useState(today)
   const [hm, setHm] = useState(taipeiHm())
@@ -163,6 +170,16 @@ export default function HyCity() {
   const weekStart = weekStartMonday(today)
 
   useEffect(() => {
+    if (!mobile) return
+    setMode(parseCityTab(location.pathname, location.search))
+  }, [mobile, location.pathname, location.search])
+
+  function changeMode(next) {
+    setMode(next)
+    if (mobile) navigate(cityTabPath(next), { replace: true })
+  }
+
+  useEffect(() => {
     const s = store()
     autoReturnUnfinished(s, today)
     setDrafts(loadDrafts(s))
@@ -179,7 +196,15 @@ export default function HyCity() {
 
   async function loadWeek({ refresh = false } = {}) {
     const weekRes = await fetchWeekSchedule({ start: weekStart, days: 14, refresh })
-    const rows = normalizeWeekPayload(weekRes)
+    let rows = normalizeWeekPayload(weekRes)
+    if (mobile) {
+      try {
+        const prevRes = await fetchWeekSchedule({ start: addDays(weekStart, -7), days: 7, refresh })
+        const prevRows = normalizeWeekPayload(prevRes) || []
+        const seen = new Set((rows || []).map(row => row.id))
+        rows = [...prevRows.filter(row => !seen.has(row.id)), ...(rows || [])]
+      } catch { /* 上週讀不到就只顯示已載入的日子 */ }
+    }
     if (rows) {
       setWeekEvents(rows)
       setOffline(false)
@@ -677,22 +702,98 @@ export default function HyCity() {
     }
   }
 
+  const miniChatProps = {
+    speaker: chatSpeaker,
+    speakers: chatSpeakers,
+    bubbles: chatBubbles,
+    input,
+    setInput,
+    pendingChip,
+    onPickSpeaker: setChatSpeaker,
+    onChip: pickChip,
+    onConfirmChip: confirmChip,
+    onCancelChip: () => setPendingChip(null),
+    onAsk: askMiniChat,
+    status: chatStatus || cheer,
+  }
   const miniChat = (
-    <MiniChat
-      speaker={chatSpeaker}
-      speakers={chatSpeakers}
-      bubbles={chatBubbles}
-      input={input}
-      setInput={setInput}
-      pendingChip={pendingChip}
-      onPickSpeaker={setChatSpeaker}
-      onChip={pickChip}
-      onConfirmChip={confirmChip}
-      onCancelChip={() => setPendingChip(null)}
-      onAsk={askMiniChat}
-      status={chatStatus || cheer}
-    />
+    <MiniChat {...miniChatProps} />
   )
+
+  async function postNote(text) {
+    const saved = await postLifeLog(buildUserNotePayload({
+      text, date: pickedDate, time: hm, landmark: selectedLm,
+    }))
+    const item = normalizeLifeLogPayload({ items: [saved] })[0]
+    if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
+    setChatNotes(prev => [...prev, { id: `note-${Date.now()}`, botId: 'hy', name: 'HY', text, kind: 'note' }])
+  }
+
+  if (mobile) {
+    return (
+      <MobileHyCity
+        today={today}
+        pickedDate={pickedDate}
+        setPickedDate={setPickedDate}
+        mode={mode}
+        onChangeMode={changeMode}
+        hm={hm}
+        weather={weather}
+        loading={loading}
+        offline={offline}
+        wishOffline={wishOffline}
+        refreshAll={refreshAll}
+        domains={domains}
+        todayRhythm={todayRhythm}
+        weekBal={weekBal}
+        weekDays={weekDays}
+        weekDayRows={weekDayRows}
+        weekStart={weekStart}
+        dayEvents={dayEvents}
+        timelineEvents={timelineEvents}
+        gaps={gaps}
+        skippedGaps={skippedGaps}
+        recByGapId={recByGapId}
+        briefView={briefView}
+        chatBubbles={chatBubbles}
+        wishes={wishes}
+        lifeLogs={lifeLogs}
+        dayHero={dayHero}
+        dayTrail={dayTrail}
+        dayStops={dayStops}
+        dayVisited={dayVisited}
+        pingIds={pingIds}
+        selectedLm={selectedLm}
+        mood={mood}
+        festival={festival}
+        weekHero={weekHero}
+        weekTrail={weekTrail}
+        weekVisited={weekVisited}
+        weekHeat={weekHeat}
+        visitCounts={visitCounts}
+        weekReplayPath={weekReplayPath}
+        replay={replay}
+        setReplay={setReplay}
+        weekLine={weekLine}
+        weekHighlightRows={weekHighlightRows}
+        rhythmGaps={rhythmGaps}
+        rowsOnDate={dayRows}
+        approveDraft={approveDraft}
+        approveBusy={approveBusy}
+        approveError={approveError}
+        approveSuccess={approveSuccess}
+        onConfirmApprove={confirmApprove}
+        onCancelApprove={() => { setApproveDraft(null); setApproveSuccess(null); setApproveError('') }}
+        onOpenApprove={agreeRec}
+        onPickLandmark={id => { setSelectedLm(id); setChatSpeaker(landmarkById(id).bot || 'hy'); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
+        onPickBot={openBot}
+        onPickPing={openPing}
+        persistWish={persistWish}
+        postNote={postNote}
+        miniChatProps={miniChatProps}
+      />
+    )
+  }
 
   return (
     <div className="hc-page">

@@ -45,7 +45,7 @@ export default function CityMap({
   walking = false, onPickLandmark, onPickBot, onPickPing,
   visitedIds = null, heatEdges = [], stayNote = '', replay = null,
   showHero = true, highlightTrail = null,
-  mapKind = 'day', mapDate = '', weekStart = '',
+  mapKind = 'day', mapDate = '', weekStart = '', locationCapsule = '',
 }) {
   const raining = !!weather?.raining
   const pingSet = new Set(pingIds || [])
@@ -137,6 +137,7 @@ export default function CityMap({
       <div className="hc-scenecap">
         <span className="hc-scenecap-btn">{statusLabel}</span>
       </div>
+      {locationCapsule ? <span className="hc-m-loc is-on-map">{locationCapsule}</span> : null}
 
       <svg className="hc-paths" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {(heatEdges || []).map(edge => {
