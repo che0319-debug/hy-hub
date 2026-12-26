@@ -285,6 +285,28 @@ export default function HyCity() {
             </section>
 
             <section className="hc-card">
+              <h2 className="hc-title">附近 Bot</h2>
+              <div className="hc-near">
+                {(nearby.length ? nearby : [{ id: 'hy', name: 'HY', ping: false }]).map(bot => (
+                  <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id === 'hy' ? pingBotForLandmark(hero.landmark) : bot.id)}>
+                    <PixelPortrait id={bot.id} name={bot.name} size={44} expression={mood.expression} ping={bot.ping} />
+                    <span>{bot.name}</span>
+                  </button>
+                ))}
+              </div>
+              <h3 className="hc-subtitle">許願清單</h3>
+              {wishes.length === 0 && <p className="hy-note">還沒有許願。想到再加就好。</p>}
+              {wishes.map(w => (
+                <button key={w.id} type="button" className={'hc-wishrow' + (wishFocus?.id === w.id ? ' is-on' : '')} onClick={() => setWishFocus(w)}>
+                  <span>{w.title}<small> · {landmarkById(w.landmark).short}</small></span>
+                </button>
+              ))}
+              {wishFocus && (
+                <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(wishFocus, gaps[0])}>試排進本週草稿</button>
+              )}
+            </section>
+
+            <section className="hc-card">
               <div className="hy-card-head"><h2 className="hc-title">今日時間軸</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
               <div className="hc-timeline-h">
                 {timelineNodes.length === 0 && <p className="hy-note">這天沒有行程，空檔會亮起金色問號。</p>}
@@ -309,28 +331,6 @@ export default function HyCity() {
                 </div>
               ))}
             </section>
-
-            <section className="hc-card">
-              <h2 className="hc-title">附近 Bot</h2>
-              <div className="hc-near">
-                {(nearby.length ? nearby : [{ id: 'hy', name: 'HY', ping: false }]).map(bot => (
-                  <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id === 'hy' ? pingBotForLandmark(hero.landmark) : bot.id)}>
-                    <PixelPortrait id={bot.id} name={bot.name} size={40} expression={mood.expression} ping={bot.ping} bust />
-                    <span>{bot.name}</span>
-                  </button>
-                ))}
-              </div>
-              <h3 className="hc-subtitle">許願清單</h3>
-              {wishes.length === 0 && <p className="hy-note">還沒有許願。想到再加就好。</p>}
-              {wishes.map(w => (
-                <button key={w.id} type="button" className={'hc-wishrow' + (wishFocus?.id === w.id ? ' is-on' : '')} onClick={() => setWishFocus(w)}>
-                  <span>{w.title}<small> · {landmarkById(w.landmark).short}</small></span>
-                </button>
-              ))}
-              {wishFocus && (
-                <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(wishFocus, gaps[0])}>試排進本週草稿</button>
-              )}
-            </section>
           </div>
         </div>
       )}
@@ -350,7 +350,7 @@ export default function HyCity() {
                 return (
                   <button key={day} type="button" className={'hc-week-day' + (day === today ? ' is-today' : '')} onClick={() => { setPickedDate(day); setMode('day') }}>
                     <span>週{WEEKDAY[weekdayUtc(day)]}</span>
-                    <PixelPortrait id="hy" name="HY" size={28} expression={evs.length >= 4 ? 'busy' : 'happy'} bust />
+                    <PixelPortrait id="hy" name="HY" size={32} expression={evs.length >= 4 ? 'busy' : 'happy'} />
                     <b>{rhythm.title}</b>
                     <small>{rhythm.sub}</small>
                     <div className="hc-bar"><i className="is-busy" style={{ width: `${busy / total * 100}%` }} /><i className="is-free" style={{ width: `${free / total * 100}%` }} /></div>
@@ -442,7 +442,7 @@ export default function HyCity() {
       {mode !== 'calendar' && (
         <section className="hc-card hc-dialogbar">
           <div className="hc-rpg-pair is-solo">
-            <div className="hc-face"><PixelPortrait id="hy" name="HY" size={56} expression={mood.expression} umbrella={weather.raining} bust /><span>HY · {mood.expressionLabel}</span></div>
+            <div className="hc-face"><PixelPortrait id="hy" name="HY" size={64} expression={mood.expression} umbrella={weather.raining} /><span>HY · {mood.expressionLabel}</span></div>
             <p className="hc-speech">{dialog?.line || mood.line}</p>
           </div>
           <form className="hc-input" onSubmit={e => { e.preventDefault(); submitCommand(false) }}>
@@ -458,10 +458,10 @@ export default function HyCity() {
         <div className="hc-rpgmask" role="dialog" aria-label="雙人對話">
           <div className="hc-rpgbox">
             <div className="hc-rpg-pair">
-              <div className="hc-face"><PixelPortrait id="hy" name="HY" size={72} expression={mood.expression} bust /><span>HY</span></div>
+              <div className="hc-face"><PixelPortrait id="hy" name="HY" size={80} expression={mood.expression} /><span>HY</span></div>
               <p className="hc-speech">{rpg.line}</p>
               <div className="hc-face">
-                <PixelPortrait id={rpg.botId} name={rpg.name} size={72} expression="happy" bust />
+                <PixelPortrait id={rpg.botId} name={rpg.name} size={80} expression="happy" />
                 <span>{rpg.name}</span>
                 <i className="hc-botdot" style={{ background: personById(rpg.botId)?.color }} />
               </div>

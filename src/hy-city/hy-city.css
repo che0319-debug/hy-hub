@@ -77,8 +77,23 @@
   font-size:10px; color:var(--hc-ink); box-shadow:var(--hc-shadow);
 }
 .hc-moodtag{font-size:10px; color:#8A5A20; background:#FFF4D6; border-radius:999px; padding:0 6px}
-.hc-portrait{position:relative; display:inline-flex; align-items:center; justify-content:center; image-rendering:pixelated}
-.hc-portrait.is-sel{filter:drop-shadow(0 0 3px #F0C36A)}
+.hc-portrait{
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:50%; background:#FFFDF9; overflow:visible;
+  box-shadow:0 4px 10px rgba(90,70,40,.22), 0 0 0 3px var(--hc-ring, #E8A04A), 0 0 0 5px #FFF8EE;
+}
+.hc-portrait img{width:78%; height:78%; object-fit:contain; border-radius:50%}
+.hc-portrait.is-sel{box-shadow:0 4px 12px rgba(90,70,40,.28), 0 0 0 3px var(--hc-ring, #E8A04A), 0 0 0 6px #F0C36A}
+.hc-expr{
+  position:absolute; right:-6px; bottom:-4px; min-width:18px; height:18px; padding:0 4px;
+  border-radius:999px; background:#FFF8EE; border:1px solid #C48A2A; color:#6A4310;
+  font-size:10px; font-weight:800; line-height:16px; text-align:center;
+  box-shadow:0 2px 6px rgba(90,70,40,.16);
+}
+.hc-expr[data-e="focus"]{background:#E7F0FF; border-color:#2D85F7; color:#1E4E9A}
+.hc-expr[data-e="busy"]{background:#F8E7B8; border-color:#C48A2A; color:#6A4310}
+.hc-expr[data-e="idle"]{background:#E4EFD8; border-color:#7E9F77; color:#3F5A3A}
+.hc-umbrella{position:absolute; top:-7px; right:-5px; width:16px; height:9px; border-radius:10px 10px 0 0; background:#7A7168}
 .hc-place-icon{display:inline-block; vertical-align:middle; margin-right:3px}
 .hc-ping,.hc-q{
   display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; border-radius:50%;
@@ -130,7 +145,7 @@
 .hc-gapchip{display:inline-flex; margin-top:4px; padding:2px 8px; border-radius:999px; background:#F8E7B8; color:#8A5A20; font-size:11px}
 
 .hc-near{display:flex; flex-wrap:wrap; gap:8px}
-.hc-near-item{width:64px; border:0; background:transparent; display:flex; flex-direction:column; align-items:center; gap:4px; font:inherit; font-size:12px; cursor:pointer; color:var(--hc-ink)}
+.hc-near-item{width:68px; border:0; background:transparent; display:flex; flex-direction:column; align-items:center; gap:4px; font:inherit; font-size:12px; cursor:pointer; color:var(--hc-ink)}
 .hc-recap-lines{margin:6px 0 0; padding-left:18px; font-size:13px; line-height:1.45}
 .hc-draft{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px}
 

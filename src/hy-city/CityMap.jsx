@@ -79,7 +79,7 @@ export default function CityMap({
             onClick={() => onPickBot?.(bot.id)}
             aria-label={bot.name}
           >
-            <PixelPortrait id={bot.id} name={bot.name} size={26} expression={expression === 'busy' ? 'focus' : 'happy'} />
+            <PixelPortrait id={bot.id} name={bot.name} size={32} expression={expression === 'busy' ? 'focus' : 'happy'} />
           </button>
         )
       })}
@@ -92,7 +92,7 @@ export default function CityMap({
             style={{ left: `${Math.min(90, x + 4.5)}%`, top: `${y}%` }}
             onClick={() => onPickLandmark?.(hero.landmark)}
           >
-            <PixelPortrait id="hy" name="HY" size={36} umbrella={raining} selected expression={expression} />
+            <PixelPortrait id="hy" name="HY" size={42} umbrella={raining} selected expression={expression} />
             <span className="hc-bubble">現在：{hero.action}</span>
             <span className="hc-moodtag">{EXPRESSION_LABEL[expression] || '開心'}</span>
           </button>
