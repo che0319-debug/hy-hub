@@ -26,10 +26,20 @@ export const ROSTER = [
   { id: 'wade', group: 'coach', name: 'Wade', role: '健身教練', post: '健身教練', island: 'family', zone: 'gym', kind: 'wade',
     agent: 'fitness', persona: null, source: null, board: null, ownerId: 'fitness', staticInfo: true, parent: 'xiaoyin',
     intro: '使用者的專職健身教練，負責訓練課表、器材教學與進度追蹤。' },
+  // 全身保養顧問。屬小因組，站在棲園島小因與 Wade 附近。沒有 Office 身分，不進待辦或記憶。
+  { id: 'vita', group: 'care', name: 'Vita', role: '全身保養顧問', post: '全身保養顧問（營養＋美容）', island: 'family', zone: 'home', kind: 'vita',
+    agent: null, persona: null, source: null, board: null, parent: 'xiaoyin', staticInfo: true,
+    spot: { dx: 2.4, dz: 2.6 }, grokBotId: '945640bc-d3e8-4b4e-b41e-6833130f08b4',
+    intro: '全身保養顧問，從營養師與美容師兩個角度看飲食、頭髮與抗老保養。' },
   // 島上身分介紹。Office 身分是 nana。不進待辦或記憶。軍團頁排在 Sam 下面。
   { id: 'nana', group: 'resident', name: 'Nana', role: '川泱購物 CEO', post: '川泱購物 CEO', island: 'side', zone: 'chuan', kind: 'nana',
     agent: 'nana', persona: null, source: null, board: null, staticInfo: true, parent: 'sam',
     intro: 'Nana 是川泱購物的 CEO。' },
+  // 私人市場研究員。屬 Sam 組，站在金融島 Sam 附近。沒有 Office 身分，不進待辦或記憶。
+  { id: 'buffett', group: 'research', name: 'Buffett', role: '私人市場研究員', post: '私人市場研究員', island: 'side', zone: 'sidehq', kind: 'buffett',
+    agent: null, persona: null, source: null, board: null, parent: 'sam', staticInfo: true,
+    spot: { dx: 2.6, dz: -1.8 }, grokBotId: 'aaecf486-8b9c-4083-87da-ced5d506bdc7',
+    intro: '私人市場研究員，盯市場、講原因、預測走勢並對答案。不下單、不給明牌。' },
   // 英文小老師。Office 身分是 english。不進待辦或記憶。島上站在隱地島既有的人生修練館旁，不另蓋建築。
   { id: 'emma', group: 'tutor', name: 'Emma', role: '英文小老師', post: '英文小老師', island: 'life', zone: 'dojo', kind: 'emma',
     agent: 'english', persona: null, source: null, board: null, staticInfo: true, parent: 'hy',

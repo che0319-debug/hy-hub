@@ -1,12 +1,13 @@
-// 小人資料入口：「我的小幫手」分頁與 HY Life 島共用，不新增 endpoint。
-// 來源：Bot Office（專案、決策）、首頁待辦（由外層的 useWorldInfo 傳入）、memory-health。
-// 畫面只讀這裡整理好的格式，不直接打 API。
+// 小人資料入口：「我的小幫手」分頁與 HY Life 島共用。
+// 來源：Bot Office（專案、決策）、首頁待辦（由外層的 useWorldInfo 傳入）、memory-health、島上活動流。
+// 畫面只讀這裡整理好的格式，不直接打 API。活動流失敗時退回原本的 Office／閒置邏輯。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchMemoryHealth } from '../api'
+import { fetchIslandActivity, fetchMemoryHealth } from '../api'
 import { authHeaders } from '../auth'
 import { loadBotOffice } from '../botOfficeData'
-import { HELPERS, armyGroups, armyMemberView } from '../botRoster'
+import { HELPERS, ROSTER, armyGroups, armyMemberView } from '../botRoster'
 import { deriveAtlas, deriveOffice, deriveSummary, deriveTodos } from './worldData'
+import { botActivity, mergeLiveWithActivity, normalizeActivity } from './islandActivity.mjs'
 import { createLatestRead, readOfficeLatest } from '../lib/latestRead.js'
 
 const EVERY = 60 * 1000
@@ -15,8 +16,9 @@ export function useBotRoster(info) {
   const [office, setOffice] = useState(null)      // mapOffice 的結果
   const [officeEmpty, setOfficeEmpty] = useState(false)   // Atlas 還沒產生第一份狀態：不是錯誤
   const [memory, setMemory] = useState(null)
-  const [failed, setFailed] = useState({ office: false, memory: false })
-  const [done, setDone] = useState({ office: false, memory: false })
+  const [activity, setActivity] = useState(null)
+  const [failed, setFailed] = useState({ office: false, memory: false, activity: false })
+  const [done, setDone] = useState({ office: false, memory: false, activity: false })
   const reloadOfficeRef = useRef(() => Promise.resolve())
 
   useEffect(() => {
@@ -41,6 +43,13 @@ export function useBotRoster(info) {
     const load = () => {
       loadOffice().catch(() => {})
       fetchMemoryHealth().then(d => { if (alive) { setMemory(d?.bots || null); mark('memory', false) } }).catch(() => mark('memory', true))
+      fetchIslandActivity().then(d => {
+        if (!alive) return
+        const next = normalizeActivity(d)
+        if (!next) { mark('activity', true); return }
+        setActivity(next)
+        mark('activity', false)
+      }).catch(() => mark('activity', true))
     }
     load()
     const every = setInterval(load, EVERY)
@@ -78,13 +87,29 @@ export function useBotRoster(info) {
       if (member.id === 'atlas') continue
       out[member.id] = armyMemberView(member, { byAgent: off.byAgent, todos, memory, loaded })
     }
+    // 執行者沒有 Office 計數，先給等待，再由活動流覆寫燈號。
+    for (const person of ROSTER) {
+      if (out[person.id]) continue
+      out[person.id] = { status: 'wait', doing: null, office: null, todos: null, memory: null }
+    }
+    if (activity) {
+      for (const person of ROSTER) {
+        const act = botActivity(activity, person.id)
+        if (!act) continue
+        const merged = mergeLiveWithActivity(out[person.id], act)
+        // Atlas 的系統紅燈優先於活動燈號。
+        if (person.id === 'atlas' && out.atlas?.status === 'bad') merged.status = 'bad'
+        out[person.id] = merged
+      }
+    }
     return out
-  }, [atlas, off, todos, memory, loaded])
+  }, [atlas, off, todos, memory, loaded, activity])
 
   // loaded：有清單（含空清單）。之後某次輪詢失敗不會清掉上一份，所以仍是 loaded。
   // failed：一次都沒拿到。pending：還沒回應。島上用這個分辨「專案確定不在」與「抓取失敗」。
   const officeStatus = (office || officeEmpty) ? 'loaded' : (done.office && failed.office) ? 'failed' : 'pending'
   const officeFailed = failed.office || !!office?.stale
   return { bots, loaded, office, officeEmpty, officeStatus, officeFailed, unowned: off.unowned, reloadOffice,
+    activity, activityFailed: failed.activity && !activity, activityLoaded: done.activity,
     ...deriveSummary({ pending: officeFailed ? null : off.pending, loaded, attention: atlas.attention }) }
 }

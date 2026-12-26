@@ -25,6 +25,10 @@
 .ko-3d-tag,.ko-3d-room{position:absolute;left:0;top:0;white-space:nowrap;border-radius:999px;font-weight:700;pointer-events:none;will-change:transform}
 .ko-3d-tag{padding:2px 8px;background:#fff;color:#14202a;font-size:12px;line-height:18px;box-shadow:0 0 0 1px var(--hy-line),0 1px 4px rgba(14,39,51,.18)}
 .ko-3d-tag[data-status="you"]{box-shadow:0 0 0 2px var(--hy-you-line)}
+.ko-3d-tag[data-recency="active"]{box-shadow:0 0 0 2px var(--hy-done)}
+.ko-3d-tag[data-recency="recent"]{box-shadow:0 0 0 2px var(--hy-ai)}
+.ko-3d-bubble{position:absolute;left:0;top:0;max-width:140px;padding:4px 8px;border-radius:10px;background:#fff;color:#14202a;font-size:11px;font-weight:600;line-height:15px;box-shadow:0 1px 4px rgba(14,39,51,.2);pointer-events:none;white-space:normal}
+.ko-exec{margin:8px 0 0;font-size:var(--hy-fs-meta,13px)}
 .ko-3d-room{padding:2px 8px;background:#f4f1ea;color:#2a2438;font-size:12px;font-weight:700;border-radius:4px;pointer-events:auto;cursor:pointer;box-shadow:0 0 0 1px #8a8498}
 .ko-3d-room:focus-visible,.ko-3d-room.is-sel{outline:2px solid var(--hy-brand);outline-offset:2px}
 .ko-stage-3d[hidden]{display:none}

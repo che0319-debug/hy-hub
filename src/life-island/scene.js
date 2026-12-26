@@ -29,6 +29,7 @@ import { makeDistTexture, makeWater } from './water.js';
 import { createAtmosphere } from './sky.js';
 import { buildBridges, makeBoats } from './bridges.js';
 import { ISLANDS_DATA, FIGURES, STATUS_INFO, BUILDING_BLOCK, figureFront } from './data.js';
+import { recencyLabel, recencyTone } from './islandActivity.mjs';
 
 export function webglOk() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
@@ -559,10 +560,11 @@ function fillProjectLabel(el, label, fallback) {
   el.title = aria;
   el.setAttribute('aria-label', aria);
 }
+const bubbles = [];
 const labels = labelPts.filter(p => p.kind !== 'fig' && !p.deco).map(p => {
   const el = document.createElement('div');
   el.className = 'li-label ' + (p.kind === 'island' ? 'li-label-island' : p.kind === 'bot' ? 'li-label-bot' : 'li-label-bldg');
-  if (p.kind === 'bot' && p.staticInfo) { el.title = p.name; el.appendChild(document.createTextNode(p.name)); } else if (p.kind === 'bot') { el.dataset.s = p.status; el.title = (p.dept ? p.name + '（' + p.dept + '）' : p.name) + '：' + STATUS_INFO[p.status]; const dot = document.createElement('i'); el.appendChild(dot); el.appendChild(document.createTextNode(p.dept ? p.name + '・' + p.dept : p.name)); const st = document.createElement('span'); st.textContent = '・' + STATUS_INFO[p.status]; el.appendChild(st); } else if (p.project) { el.textContent = p.name; el.title = p.name; el.dataset.slot = 'pending'; } else
+  if (p.kind === 'bot') { el.dataset.s = p.status; el.title = (p.dept ? p.name + '（' + p.dept + '）' : p.name) + '：' + STATUS_INFO[p.status]; const dot = document.createElement('i'); el.appendChild(dot); el.appendChild(document.createTextNode(p.dept ? p.name + '・' + p.dept : p.name)); const st = document.createElement('span'); st.textContent = '・' + STATUS_INFO[p.status]; el.appendChild(st); } else if (p.project) { el.textContent = p.name; el.title = p.name; el.dataset.slot = 'pending'; } else
   el.textContent = p.name;
   if (p.kind === 'bot') { el.setAttribute('role', 'button'); el.tabIndex = 0; el.addEventListener('click', () => api.select('bot:' + p.id, true)); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.select('bot:' + p.id, true); } }); }
   if (p.kind === 'bldg') { el.setAttribute('role', 'button'); el.tabIndex = 0; el.addEventListener('click', () => api.select(p.id, true)); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.select(p.id, true); } }); }
@@ -657,6 +659,14 @@ function frame(now) {
     if (p.kind === 'bldg') de.classList.toggle('is-sel', p.id === selected);
     if (p.kind === 'bot') de.classList.toggle('is-sel', 'bot:' + p.id === selected);
   }
+  for (const bubble of bubbles) {
+    const b = botById[bubble.id];
+    if (!b || !bubble.el) { if (bubble.el) bubble.el.style.display = 'none'; continue; }
+    tmp.set(b.lp.x, b.lp.y + 0.42, b.lp.z).project(camera);
+    if (tmp.z > 1) { bubble.el.style.display = 'none'; continue; }
+    bubble.el.style.display = '';
+    bubble.el.style.transform = `translate(${(tmp.x * 0.5 + 0.5) * W}px, ${(-tmp.y * 0.5 + 0.5) * H - 34}px) translate(-50%, -100%)`;
+  }
 }
 placeCamera(); raf = requestAnimationFrame(frame);
 opts.onReady && opts.onReady();
@@ -670,17 +680,56 @@ const api = {
   },
   // 即時更新小人狀態（光環顏色、標籤、是否停在原地）。資料由 React 端的 useWorldData 提供。
   setBotStatus(id, status) {
-    const b = botById[id]; if (!b || b.f.staticInfo || !STATUS_COLORS[status] || b.bot.status === status) return;
+    const b = botById[id]; if (!b || !STATUS_COLORS[status]) return;
     const col = STATUS_COLORS[status];
-    b.bot.status = status; b.bot.ring.material.color.setHex(col); b.bot.dot.material.color.setHex(col);
+    if (b.bot.status !== status) {
+      b.bot.status = status; b.bot.ring.material.color.setHex(col); b.bot.dot.material.color.setHex(col);
+    }
     b.lp.status = status; b.wantStay = status === 'you' || status === 'bad';
     const l = labels.find(x => x.p === b.lp);
-    if (l) { l.el.dataset.s = status; l.el.title = b.lp.name + '：' + STATUS_INFO[status] + (b.reasons && b.reasons.length ? '\n' + b.reasons.join('\n') : ''); const st = l.el.querySelector('span'); if (st) st.textContent = '・' + STATUS_INFO[status]; }
+    if (l) { l.el.dataset.s = status; l.el.title = b.lp.name + '：' + (b.recency ? recencyLabel(b.recency) : STATUS_INFO[status]) + (b.reasons && b.reasons.length ? '\n' + b.reasons.join('\n') : ''); const st = l.el.querySelector('span'); if (st) st.textContent = '・' + (b.recency ? recencyLabel(b.recency) : STATUS_INFO[status]); }
+  },
+  setBotRecency(id, recency) {
+    const b = botById[id]; if (!b) return;
+    b.recency = recency || 'idle';
+    const tone = recencyTone(b.recency);
+    if (b.bot.status !== 'you' && b.bot.status !== 'bad') this.setBotStatus(id, tone);
+    const l = labels.find(x => x.p === b.lp);
+    if (l) {
+      l.el.dataset.recency = b.recency;
+      const st = l.el.querySelector('span');
+      if (st) st.textContent = '・' + recencyLabel(b.recency);
+      l.el.title = b.lp.name + '：' + recencyLabel(b.recency);
+    }
+  },
+  setBotBubbles(next) {
+    const want = next && typeof next === 'object' ? next : {};
+    const keep = new Set();
+    for (const [id, text] of Object.entries(want)) {
+      if (!text || !botById[id]) continue;
+      keep.add(id);
+      let rec = bubbles.find(x => x.id === id);
+      if (!rec) {
+        const el = document.createElement('div');
+        el.className = 'li-bubble';
+        el.setAttribute('role', 'status');
+        labelLayer.appendChild(el);
+        rec = { id, el };
+        bubbles.push(rec);
+      }
+      rec.el.textContent = text;
+      rec.el.title = text;
+    }
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      if (keep.has(bubbles[i].id)) continue;
+      bubbles[i].el.remove();
+      bubbles.splice(i, 1);
+    }
   },
   // 頭上提醒標：bad 紅 !、you 橘 !、todo 藍點、null 不顯示。
   // todoDot：橘或紅驚嘆號旁邊再加一顆小藍點（個人待辦也到期）。
   setBotAttention(id, level, reasons = [], todoDot = false) {
-    const b = botById[id]; if (!b || b.f.staticInfo) return;
+    const b = botById[id]; if (!b) return;
     b.reasons = reasons;
     const l = labels.find(x => x.p === b.lp);
     if (!l) return;
@@ -688,7 +737,7 @@ const api = {
     else delete l.el.dataset.alert;
     if (todoDot) l.el.dataset.todo = '1';
     else delete l.el.dataset.todo;
-    l.el.title = b.lp.name + '：' + STATUS_INFO[b.lp.status] + (reasons.length ? '\n' + reasons.join('\n') : '');
+    l.el.title = b.lp.name + '：' + (b.recency ? recencyLabel(b.recency) : STATUS_INFO[b.lp.status]) + (reasons.length ? '\n' + reasons.join('\n') : '');
   },
   home() { Object.assign(target, HOME); },
   setGoalBuilding(id, dimension, status) {
@@ -738,7 +787,7 @@ const api = {
   dispose() {
     disposed = true; motionQuery?.removeEventListener?.('change', onMotion); atmo.dispose(); cancelAnimationFrame(raf); ro.disconnect();
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });
-    renderer.dispose(); renderer.domElement.remove(); labels.forEach(l => l.el.remove());
+    renderer.dispose(); renderer.domElement.remove(); labels.forEach(l => l.el.remove()); bubbles.forEach(b => b.el.remove());
   },
 };
 return api;

@@ -304,6 +304,15 @@ export async function fetchMemoryHealth() {
   return res.json();
 }
 
+export async function fetchIslandActivity() {
+  const res = await fetch(`${API_BASE}/api/island/activity`, {
+    headers: { ...authHeaders() },
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`fetchIslandActivity failed: ${res.status}`);
+  return res.json();
+}
+
 export async function fetchTodaySchedule() {
   const res = await fetch(`${API_BASE}/api/today-schedule`, {
     headers: { ...authHeaders() },
