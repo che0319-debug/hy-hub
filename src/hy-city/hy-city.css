@@ -73,17 +73,9 @@
 .hc-bldg.is-glow .hc-bldg-name{box-shadow:0 0 0 3px rgba(234,179,72,.35), 0 0 12px rgba(240,195,106,.7)}
 .hc-scenecap{position:absolute; left:8px; top:8px; z-index:8}
 .hc-scenecap-btn{
-  min-height:32px; padding:0 10px; border-radius:999px; border:1px solid #C48A2A;
-  background:#FFF4D6; color:#6A4310; font:inherit; font-size:12px; font-weight:700; cursor:pointer;
+  display:inline-flex; align-items:center; min-height:28px; padding:0 10px; border-radius:999px;
+  border:1px solid #C48A2A; background:#FFF4D6; color:#6A4310; font:inherit; font-size:12px; font-weight:700;
 }
-.hc-scenemenu{
-  margin-top:6px; display:flex; flex-direction:column; gap:4px; padding:6px;
-  background:#FFFDF9; border:1px solid var(--hc-line); border-radius:12px; box-shadow:var(--hc-shadow);
-}
-.hc-scenemenu button{
-  min-height:36px; border:0; background:var(--hc-sand); border-radius:10px; font:inherit; font-size:12px; cursor:pointer; text-align:left; padding:0 10px;
-}
-.hc-scenemenu button.is-auto{background:var(--hc-sage); color:#fff; font-weight:700}
 .hc-resident,.hc-hero{z-index:4}
 .hc-hero{display:flex; flex-direction:column; align-items:center; gap:1px}
 .hc-bubble{

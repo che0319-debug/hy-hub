@@ -34,7 +34,7 @@ import {
 } from '../hy-city/recReview.mjs'
 import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiYmd, weekStartMonday, weekdayUtc } from '../hy-city/time.mjs'
 import {
-  detectScene, heatEdges, longestStaySpot, mapHeroSpot, sceneById, stayNote,
+  heatEdges, longestStaySpot, mapHeroSpot, stayNote,
   trailSpotStops, trailSpots, visitedSpotIds,
 } from '../hy-city/scenes.mjs'
 import {
@@ -116,7 +116,6 @@ export default function HyCity() {
   const [recState, setRecState] = useState(() => loadRecState(store()))
   const [recNote, setRecNote] = useState('')
   const [suggestOpen, setSuggestOpen] = useState(false)
-  const [previewScene, setPreviewScene] = useState(null)
   const [weekPickedDay, setWeekPickedDay] = useState(null)
   const [calRange, setCalRange] = useState('next7')
   const [replay, setReplay] = useState({ playing: false, paused: false, progress: 0 })
@@ -210,43 +209,35 @@ export default function HyCity() {
     () => weekDayRows.flatMap(rows => highlightEvents(rows).filter(e => !e.allDay)),
     [weekDayRows],
   )
-  const detectedDayScene = detectScene(dayHighlights)
-  const detectedWeekScene = detectScene(
-    weekPickedDay
-      ? highlightEvents(dayRows(weekPickedDay)).filter(e => !e.allDay)
-      : weekAllHighlights,
-  )
-  const dayScene = sceneById(previewScene || detectedDayScene.id)
-  const weekScene = sceneById(previewScene || detectedWeekScene.id)
-  const dayTrail = useMemo(() => trailSpots(dayScene.id, dayHighlights), [dayScene.id, dayHighlights])
-  const dayStops = useMemo(() => trailSpotStops(dayScene.id, dayHighlights), [dayScene.id, dayHighlights])
-  const dayVisited = useMemo(() => visitedSpotIds(dayScene.id, dayHighlights), [dayScene.id, dayHighlights])
+  const dayTrail = useMemo(() => trailSpots(dayHighlights), [dayHighlights])
+  const dayStops = useMemo(() => trailSpotStops(dayHighlights), [dayHighlights])
+  const dayVisited = useMemo(() => visitedSpotIds(dayHighlights), [dayHighlights])
   const weekFocusEvents = useMemo(() => {
     if (weekPickedDay) return highlightEvents(dayRows(weekPickedDay)).filter(e => !e.allDay)
     return weekAllHighlights
   }, [weekPickedDay, weekEvents, drafts, weekAllHighlights])
-  const weekTrail = useMemo(() => trailSpots(weekScene.id, weekFocusEvents), [weekScene.id, weekFocusEvents])
-  const weekVisited = useMemo(() => visitedSpotIds(weekScene.id, weekFocusEvents), [weekScene.id, weekFocusEvents])
+  const weekTrail = useMemo(() => trailSpots(weekFocusEvents), [weekFocusEvents])
+  const weekVisited = useMemo(() => visitedSpotIds(weekFocusEvents), [weekFocusEvents])
   const weekHeat = useMemo(() => {
     if (weekPickedDay) return []
-    return heatEdges(weekDays.map(day => trailSpots(weekScene.id, highlightEvents(dayRows(day)).filter(e => !e.allDay))))
-  }, [weekPickedDay, weekScene.id, weekEvents, drafts, today])
-  const weekStay = useMemo(() => longestStaySpot(weekScene.id, weekAllHighlights), [weekScene.id, weekAllHighlights])
+    return heatEdges(weekDays.map(day => trailSpots(highlightEvents(dayRows(day)).filter(e => !e.allDay))))
+  }, [weekPickedDay, weekEvents, drafts, today])
+  const weekStay = useMemo(() => longestStaySpot(weekAllHighlights), [weekAllHighlights])
   const weekHero = {
     landmark: weekStay.id,
     spot: weekStay.id,
-    action: stayNote(weekScene.id, weekStay.id),
+    action: stayNote(weekStay.id),
     moving: !!replay.playing,
   }
   const weekReplayPath = useMemo(() => {
     const path = []
     for (const day of weekDays) {
-      for (const id of trailSpots(weekScene.id, highlightEvents(dayRows(day)).filter(e => !e.allDay))) {
+      for (const id of trailSpots(highlightEvents(dayRows(day)).filter(e => !e.allDay))) {
         if (!path.length || path[path.length - 1] !== id) path.push(id)
       }
     }
     return path
-  }, [weekScene.id, weekEvents, drafts, today])
+  }, [weekEvents, drafts, today])
   const visitCounts = useMemo(() => {
     const counts = {}
     for (const day of weekDays) {
@@ -303,8 +294,8 @@ export default function HyCity() {
   const wishPin = wishFocus ? landmarkById(wishFocus.landmark).id : null
   const dayHero = {
     ...hero,
-    spot: mapHeroSpot(dayScene.id, hero),
-    landmark: mapHeroSpot(dayScene.id, hero),
+    spot: mapHeroSpot(hero),
+    landmark: mapHeroSpot(hero),
   }
 
   useEffect(() => {
@@ -525,15 +516,13 @@ export default function HyCity() {
             weather={weather}
             festival={festival}
             selected={selectedLm}
-            pingIds={dayScene.id === 'hsinchu' ? pingIds : []}
+            pingIds={pingIds}
             wishPin={wishPin}
             expression={mood.expression}
             walking={pickedDate === today}
-            sceneId={dayScene.id}
-            autoScene={!previewScene}
+            mapKind="day"
+            mapDate={pickedDate}
             visitedIds={dayVisited}
-            onPreviewScene={setPreviewScene}
-            onAutoScene={() => setPreviewScene(null)}
             onPickLandmark={id => { setSelectedLm(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
             onPickBot={openBot}
             onPickPing={openPing}
@@ -582,19 +571,18 @@ export default function HyCity() {
               hero={weekHero}
               trail={weekTrail}
               weather={weather}
-              visitCounts={weekScene.id === 'hsinchu' ? visitCounts : null}
+              visitCounts={visitCounts}
               pingIds={[]}
-              sceneId={weekScene.id}
-              autoScene={!previewScene}
+              mapKind="week"
+              mapDate={weekPickedDay || weekStart}
+              weekStart={weekStart}
               visitedIds={weekVisited}
               heatEdges={weekHeat}
               highlightTrail={weekPickedDay ? weekTrail : null}
-              stayNote={replay.playing ? '' : stayNote(weekScene.id, weekStay.id)}
+              stayNote={replay.playing ? '' : stayNote(weekStay.id)}
               replay={{ ...replay, path: weekReplayPath }}
               expression="happy"
               walking={false}
-              onPreviewScene={setPreviewScene}
-              onAutoScene={() => setPreviewScene(null)}
               onPickLandmark={id => { setSelectedLm(id) }}
             />
             <div className="hc-replaybar">

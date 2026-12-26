@@ -26,7 +26,10 @@ import {
   buildRecDetail, loadRecState, markRecAgreed, markRecCancelled, nextPendingId,
   pendingRecIds, saveRecSuggestion,
 } from '../src/hy-city/recReview.mjs'
-import { detectScene, heatEdges, sceneCapsuleText, trailSpots } from '../src/hy-city/scenes.mjs'
+import { heatEdges, trailSpots } from '../src/hy-city/scenes.mjs'
+import {
+  dailyMapCandidates, dailyMapLabel, isoWeekId, resolveDailyMap, weeklyMapCandidates, weeklyMapLabel,
+} from '../src/hy-city/mapSlot.mjs'
 import { dayHasConflict, dayRhythm, domainHours, isFutureGap, weekBalance, weekRhythmLine } from '../src/hy-city/lifeStats.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
@@ -239,7 +242,8 @@ test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 AP
   assert.match(page, /未來 7 天/)
   assert.match(page, /重播本週/)
   assert.match(page, /本週節奏一句總評/)
-  assert.match(page, /scenes.mjs|detectScene/)
+  assert.match(page, /mapSlot.mjs|resolveDailyMap|mapKind/)
+  assert.equal(/SceneArt|台北出差|自動偵測|預覽：/.test(page), false)
   assert.match(page, /送出建議/)
   assert.match(page, />同意</)
   assert.match(page, />取消</)
@@ -431,16 +435,26 @@ test('推薦詳情卡含理由，同意／取消／建議會留下本機狀態',
   assert.deepEqual(pendingRecIds(ids, loadRecState(store)), ['c'])
 })
 
-test('場景引擎依真實關鍵字換景，預設新竹日常', () => {
-  assert.equal(detectScene([{ title: 'ITRI 站會', location: '工研院' }]).id, 'hsinchu')
-  assert.equal(detectScene([{ title: '南港研討會', location: '台北' }]).id, 'taipei')
-  assert.equal(detectScene([{ title: '回雲林看爸媽' }]).id, 'yunlin')
-  assert.equal(detectScene([{ title: '宜蘭溫泉出遊' }]).id, 'travel')
-  assert.equal(detectScene([{ title: '飛往東京', location: '桃園機場' }]).id, 'airport')
-  assert.equal(sceneCapsuleText(detectScene([]), { auto: true }), '自動：新竹日常')
-  assert.deepEqual(trailSpots('taipei', [{ title: '高鐵北上' }, { title: '信義商務拜訪' }]), ['hsr', 'tower'])
+test('地圖插槽依日期組候選路徑，無圖時退回新竹底圖標籤', () => {
+  assert.equal(isoWeekId('2026-12-21'), '2026-W52')
+  assert.deepEqual(trailSpots([{ landmark: 'lab' }, { landmark: 'home' }]), ['lab', 'home'])
   const edges = heatEdges([['lab', 'home'], ['lab', 'home'], ['home', 'care']])
   assert.equal(edges.find(e => e.from === 'home' && e.to === 'lab' || e.from === 'lab' && e.to === 'home').count, 2)
+  assert.match(dailyMapCandidates({ date: '2026-12-26', apiBase: 'https://example.test', baseUrl: '/' })[0], /daily-map\?date=2026-12-26/)
+  assert.match(weeklyMapCandidates({ weekStart: '2026-12-21', apiBase: 'https://example.test', baseUrl: '/' })[0], /weekly-map\?week=2026-W52/)
+  assert.equal(dailyMapLabel('2026-12-26', false), '新竹日常底圖 · 待每日生圖')
+  assert.equal(dailyMapLabel('2026-12-26', true), '今日專屬地圖 · 12/26')
+  assert.equal(weeklyMapLabel(true), '本週專屬地圖')
+})
+
+test('生成地圖 404 或無圖時安靜退回，不丟例外', async () => {
+  const src = await resolveDailyMap({
+    date: '2026-12-26',
+    apiBase: 'https://example.test',
+    baseUrl: '/',
+    fetchImpl: async () => ({ ok: false, status: 404, headers: { get: () => '' }, json: async () => ({}), blob: async () => ({ size: 0 }) }),
+  })
+  assert.equal(src, '')
 })
 
 test('21:30 後改夜間休息，探索空檔不再跨進深夜', () => {
