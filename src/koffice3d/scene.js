@@ -337,7 +337,16 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
       tagBoxes.push(labelBox(l.el, x, y));
     }
     for (const l of labels) {
-      if (l.kind === 'bot') continue;
+      if (l.kind !== 'bubble') continue;
+      const bot = bots.find(b => b.p.key === l.id);
+      if (!bot) { l.el.style.visibility = 'hidden'; continue; }
+      const p = project(bot.lp.x, bot.lp.y + 0.35, bot.lp.z);
+      if (!p.visible) { l.el.style.visibility = 'hidden'; continue; }
+      l.el.style.transform = `translate(${p.x}px, ${p.y - 22}px) translate(-50%, -100%)`;
+      l.el.style.visibility = 'visible';
+    }
+    for (const l of labels) {
+      if (l.kind === 'bot' || l.kind === 'bubble') continue;
       const p = project(l.x, l.y, l.z);
       {
         let vis = p.visible && showRooms;
@@ -478,6 +487,29 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
   opts.onReady?.({ campus: campus.counts, rooms: ROOM_ORDER.slice(), colors: BOT_COLORS });
 
   const api = {
+    setBubbles(next) {
+      const want = next && typeof next === 'object' ? next : {};
+      const keep = new Set();
+      for (const [id, text] of Object.entries(want)) {
+        if (!text) continue;
+        keep.add(id);
+        let rec = labels.find(l => l.kind === 'bubble' && l.id === id);
+        if (!rec) {
+          const el = document.createElement('div');
+          el.className = 'ko-3d-bubble';
+          el.setAttribute('role', 'status');
+          if (labelLayer) labelLayer.appendChild(el);
+          rec = { kind: 'bubble', id, el, x: 0, y: 0, z: 0 };
+          labels.push(rec);
+        }
+        rec.el.textContent = text;
+      }
+      for (let i = labels.length - 1; i >= 0; i--) {
+        if (labels[i].kind !== 'bubble' || keep.has(labels[i].id)) continue;
+        labels[i].el.remove();
+        labels.splice(i, 1);
+      }
+    },
     setPeople(viewList) {
       const stands = (viewList || []).map(standFor).filter(Boolean);
       const byKey = new Map(stands.map(s => [s.key, s]));
@@ -490,6 +522,8 @@ export function createKOfficeScene(container, labelLayer, opts = {}) {
         if (rec) {
           rec.el.dataset.room = s.room;
           rec.el.dataset.status = s.status || 'wait';
+          if (s.recency) rec.el.dataset.recency = s.recency;
+          else delete rec.el.dataset.recency;
         }
         if (s.status && b.bot.status !== s.status) {
           b.bot.status = s.status;

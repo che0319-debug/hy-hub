@@ -1,6 +1,6 @@
 // 用法：先 npm run dev（5173），再 node scripts/avatar-render/render.cjs <outDir> kind1 kind2 ...
 // 球形的 950157 以 half=0.30／cy=0.235 與既有 p950157.png 同尺寸同構圖；K 組四人與 Emma／劍心／阿樂的外形比球大，放寬到 0.36 以免被切邊。
-const K = new Set(['cw', 'tiffany', 'frank', 'terry', 'emma', 'jianxin', 'ale'])
+const K = new Set(['cw', 'tiffany', 'frank', 'terry', 'emma', 'jianxin', 'ale', 'vita', 'buffett'])
 // HY 帶隊長徽章、四瓣星頂端較高，用更大的取景框 [half, cy]：
 const FRAME = { hy: [0.38, 0.30] }
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path')

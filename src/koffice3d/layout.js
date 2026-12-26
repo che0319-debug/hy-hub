@@ -165,9 +165,9 @@ export function standFor(person) {
   if (!rec) return null;
   if (person.room === 'meeting' && MEETING_SEATS[person.key]) {
     const s = MEETING_SEATS[person.key];
-    return { key: person.key, kind: rec.kind, x: s.x, z: s.z, room: 'meeting', status: person.status, name: person.name };
+    return { key: person.key, kind: rec.kind, x: s.x, z: s.z, room: 'meeting', status: person.status, name: person.name, recency: person.recency, bubble: person.bubble, recencyLabel: person.recencyLabel };
   }
-  return { key: person.key, kind: rec.kind, x: rec.x, z: rec.z, room: rec.home, status: person.status, name: person.name };
+  return { key: person.key, kind: rec.kind, x: rec.x, z: rec.z, room: rec.home, status: person.status, name: person.name, recency: person.recency, bubble: person.bubble, recencyLabel: person.recencyLabel };
 }
 
 export function minCorridorWidth() {

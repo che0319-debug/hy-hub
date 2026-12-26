@@ -21,7 +21,7 @@ const office = mapOffice({
   decisions: [{ id: 'd1', project: 'c', status: 'open', title: '要不要補件', kind: 'approval', questions: [] }],
 }, { cards: [] })
 
-test('名冊：四位小幫手＋執行者、Atlas、Emma、劍心、阿樂與 K 組，id 不重複', () => {
+test('名冊：四位小幫手＋執行者、Atlas、Emma、劍心、阿樂、Vita、Buffett 與 K 組，id 不重複', () => {
   assert.equal(HELPERS.length, 4)
   assert.equal(ROSTER.filter(r => r.group === 'executor').length, 3)
   assert.equal(ROSTER.filter(r => r.group === 'coo').length, 1)
@@ -29,8 +29,10 @@ test('名冊：四位小幫手＋執行者、Atlas、Emma、劍心、阿樂與 K
   assert.equal(ROSTER.filter(r => r.group === 'kteam').length, 4)
   assert.equal(ROSTER.filter(r => r.group === 'growth').length, 1)
   assert.equal(ROSTER.filter(r => r.group === 'leisure').length, 1)
-  assert.equal(ROSTER.length, 17)
-  assert.equal(new Set(ROSTER.map(r => r.id)).size, 17)
+  assert.equal(ROSTER.filter(r => r.group === 'care').length, 1)
+  assert.equal(ROSTER.filter(r => r.group === 'research').length, 1)
+  assert.equal(ROSTER.length, 19)
+  assert.equal(new Set(ROSTER.map(r => r.id)).size, 19)
   assert.deepEqual(HELPERS.map(h => h.agent), ['hy', '950157', 'family', 'sam'])
 })
 
@@ -51,7 +53,7 @@ test('Wade 在 Life 島名單，駐在健身房，Office 身分是 fitness，卡
   assert.equal(ownerBotChoices().some(c => c.value === 'wade'), false)
   assert.equal(canonicalOwnerBot('fitness'), 'fitness')
   assert.equal(canonicalOwnerBot('wade'), '')
-  assert.equal(LIVE_FIGS.has('wade'), false)
+  assert.equal(LIVE_FIGS.has('wade'), true)
   assert.equal(LIVE_FIGS.has('fitness'), false)
 
   const fig = FIGURES.find(f => f.id === 'wade')
@@ -117,7 +119,7 @@ test('Nana 島上只介紹身分，Office 身分是 nana，不算 Sam 的專案'
   assert.equal(nana.board, null)
   assert.equal(nana.parent, 'sam')
   assert.equal(HELPERS.includes(nana), false)
-  assert.equal(LIVE_FIGS.has('nana'), false)
+  assert.equal(LIVE_FIGS.has('nana'), true)
   assert.equal(canonicalOwnerBot('nana'), 'nana')
   assert.equal(fig.island, 'side')
   assert.equal(fig.zone, 'chuan')
@@ -157,7 +159,7 @@ test('Emma 在名冊與隱地島人生修練館旁，Office 身分是 english', 
   assert.equal(ownerBotChoices().some(c => c.value === 'emma'), false)
   assert.equal(canonicalOwnerBot('emma'), '')
   assert.equal(canonicalOwnerBot('english'), 'english')
-  assert.equal(LIVE_FIGS.has('emma'), false)
+  assert.equal(LIVE_FIGS.has('emma'), true)
   assert.equal(fig.kind, 'emma')
   assert.equal(fig.island, 'life')
   assert.equal(fig.zone, 'dojo')
@@ -282,7 +284,7 @@ test('劍心與阿樂在隱地島：黑色圓角五邊形與黑色水滴，沒�
     assert.ok(r.intro.length > 0)
     assert.equal(HELPERS.some(h => h.id === id), false)
     assert.equal(OWNER_BOT_ORDER.includes(id), false)
-    assert.equal(LIVE_FIGS.has(id), false)
+    assert.equal(LIVE_FIGS.has(id), true)
     assert.equal(canonicalOwnerBot(id), '')
     assert.equal(BOT_COLORS[id], 0x000000)
     assert.equal(fig.zone, zone)
@@ -428,9 +430,8 @@ test('deriveRunners：沒有資料就是空物件；未知 runner 忽略', () =>
   assert.equal(r.gpt.status, 'wait'); assert.equal(r.claude.status, 'wait')
 })
 
-test('LIVE_FIGS：四位小幫手、Atlas（營運長）、K 組四人與三位執行者', () => {
-  for (const id of ['hy', 'p950157', 'xiaoyin', 'sam', 'atlas', 'cw', 'tiffany', 'frank', 'terry', 'gpt', 'claude', 'grokbuild']) assert.ok(LIVE_FIGS.has(id), id)
-  for (const id of ['emma', 'wade', 'nana']) assert.equal(LIVE_FIGS.has(id), false, id)
+test('LIVE_FIGS：名冊全員都接活動燈號', () => {
+  for (const id of ['hy', 'p950157', 'xiaoyin', 'sam', 'atlas', 'cw', 'tiffany', 'frank', 'terry', 'gpt', 'claude', 'grokbuild', 'emma', 'wade', 'nana', 'jianxin', 'ale', 'vita', 'buffett']) assert.ok(LIVE_FIGS.has(id), id)
   assert.ok(!Object.values(RUNNER_FIG).includes('atlas'))   // Atlas 不再對應任何工作通道
   assert.equal(RUNNER_FIG['chatgpt-work'], 'gpt')
 })
@@ -543,7 +544,7 @@ test('第二批 8：K 組四人的島上站位彼此錯開，且與 950157 不�
     for (let j = i + 1; j < spots.length; j++) assert.ok(Math.hypot(spots[i].dx - spots[j].dx, spots[i].dz - spots[j].dz) >= 1.2, '站位錯開')
   }
   assert.deepEqual(['K100', 'K100', 'K200', 'K300'], ['cw', 'tiffany', 'frank', 'terry'].map(id => ROSTER.find(r => r.id === id).dept))
-  for (const id of ['wade', 'nana', 'emma']) { assert.equal(FIGURES.find(f => f.id === id).staticInfo, true); assert.equal(LIVE_FIGS.has(id), false) }
+  for (const id of ['wade', 'nana', 'emma']) { assert.equal(FIGURES.find(f => f.id === id).staticInfo, true); assert.equal(LIVE_FIGS.has(id), true) }
 })
 test('第二批 8：K 組有 open 決策 → you（停在原地），沒專案 → 名下還沒有專案', async () => {
   const { armyMemberView } = await import('../src/botRoster.js')

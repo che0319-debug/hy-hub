@@ -8,6 +8,7 @@ import { createIslandScene, webglOk } from '../life-island/scene'
 import { formatDue } from '../life-island/useWorldInfo'
 import { useInbox } from '../inbox/InboxContext'
 import { LIVE_FIGS, deriveAttention, officeTime, overdueProjects, todoMarker } from '../life-island/worldData'
+import { bubbleText, chatHref, pickBubbleIds, recencyLabel, recencyTone, sourceLabel } from '../life-island/islandActivity.mjs'
 import ProjectMarquee from '../life-island/ProjectMarquee'
 import { PROJECT_STAGES } from '../lib/projectStages.mjs'
 import { rosterById } from '../botRoster'
@@ -195,17 +196,46 @@ function MiniMap({ onGo, current }) {
   )
 }
 
+function RecentList({ recent }) {
+  const rows = Array.isArray(recent) ? recent.slice(0, 3) : []
+  if (!rows.length) return <p className="hy-lede" style={{ marginTop: 8 }}>目前沒有近期動態。</p>
+  return (
+    <ul className="li-recent" aria-label="最近動態">
+      {rows.map((row, i) => (
+        <li key={(row.at || '') + i}>
+          <span className="li-row-aux">{officeTime(row.at)}</span>
+          <span className="li-row-main">{row.text}</span>
+          <span className="hy-pill" data-s="wait">{sourceLabel(row.source)}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function ChatLink({ fig }) {
+  const person = rosterById(fig.id)
+  const href = chatHref(person || fig)
+  if (!href) return null
+  const external = href.startsWith('http')
+  const btn = { display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }
+  if (external) return <a href={href} className="hy-btn" style={btn} target="_blank" rel="noopener noreferrer">前往對話</a>
+  return <Link to={href} className="hy-btn" style={btn}>前往對話</Link>
+}
+
 function BotCard({ f: fig, live, loaded, onClose }) {
   const card = islandBotCard(fig, live, loaded)
   const [min, setMin] = useStored('li_card_min', false)
   const btn = { display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }
-  // Wade 這類靜態角色：版面跟別人一樣，但不讀 live，也不顯示載入中或讀取失敗。
+  const recency = live?.recency
+  const recencyPill = recency ? <span className="hy-pill" data-s={recencyTone(recency)}>{recencyLabel(recency)}</span> : null
+  // 靜態角色仍顯示介紹，並補上活動燈號、近期動態與對話入口。
   if (card.staticInfo) {
     if (min) {
       return (
         <section className="hy-card li-card-min">
           <button type="button" className="li-card-bar" onClick={() => setMin(false)} aria-expanded="false" aria-label={'展開' + card.name}>
             <span className="hy-card-title">{card.name}</span>
+            {recencyPill}
           </button>
           <button type="button" className="hy-btn" onClick={onClose} aria-label="關閉卡片">關閉</button>
         </section>
@@ -214,7 +244,7 @@ function BotCard({ f: fig, live, loaded, onClose }) {
     return (
       <section className="hy-card is-focus" aria-live="polite">
         <div className="hy-card-head">
-          <h2 className="hy-card-title">{card.name}</h2>
+          <h2 className="hy-card-title">{card.name} {recencyPill}</h2>
           <div style={{ display: 'flex', gap: 8, flexShrink: 0, whiteSpace: 'nowrap' }}>
             <button type="button" className="hy-btn" onClick={() => setMin(true)} aria-label="縮小卡片">縮小</button>
             <button type="button" className="hy-btn" onClick={onClose} aria-label="關閉卡片">關閉</button>
@@ -222,6 +252,11 @@ function BotCard({ f: fig, live, loaded, onClose }) {
         </div>
         <p className="hy-lede" style={{ marginTop: 8 }}>{card.role}</p>
         <p className="hy-lede" style={{ marginTop: 8 }}>{card.intro}</p>
+        <p className="li-live-k">最近動態</p>
+        <RecentList recent={live?.recent} />
+        <div className="li-links">
+          <ChatLink fig={fig} />
+        </div>
       </section>
     )
   }
@@ -234,6 +269,7 @@ function BotCard({ f: fig, live, loaded, onClose }) {
       <section className="hy-card li-card-min">
         <button type="button" className="li-card-bar" onClick={() => setMin(false)} aria-expanded="false" aria-label={'展開' + f.name}>
           <span className="hy-card-title">{f.name}</span><span className="hy-pill" data-s={f.status}>{STATUS_INFO[f.status]}</span>
+          {recencyPill}
           {attn.level && <span className="hy-pill" data-s={attn.level}>{attn.items.length} 項注意</span>}
         </button>
         <button type="button" className="hy-btn" onClick={onClose} aria-label="關閉卡片">關閉</button>
@@ -243,7 +279,7 @@ function BotCard({ f: fig, live, loaded, onClose }) {
   return (
     <section className={'hy-card is-focus' + (f.status === 'you' ? ' needs-you' : '')} aria-live="polite">
       <div className="hy-card-head">
-        <h2 className="hy-card-title">{f.name} <span className="hy-pill" data-s={f.status}>{STATUS_INFO[f.status]}</span></h2>
+        <h2 className="hy-card-title">{f.name} <span className="hy-pill" data-s={f.status}>{STATUS_INFO[f.status]}</span> {recencyPill}</h2>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0, whiteSpace: 'nowrap' }}>
           <button type="button" className="hy-btn" onClick={() => setMin(true)} aria-label="縮小卡片">縮小</button>
           <button type="button" className="hy-btn" onClick={onClose} aria-label="關閉卡片">關閉</button>
@@ -267,12 +303,15 @@ function BotCard({ f: fig, live, loaded, onClose }) {
         {live?.todos && <><dt>待辦</dt><dd>逾期 {live.todos.overdue}・今日 {live.todos.today}</dd></>}
       </dl>
       {note && <p className="hy-lede" style={{ marginTop: 12, fontSize: 12 }}>{note}</p>}
+      <p className="li-live-k">最近動態</p>
+      <RecentList recent={live?.recent} />
       <div className="li-links">
         {f.status === 'you' && <Link to="/bot-office" className="hy-btn is-primary" style={btn}>去確認</Link>}
         <Link to="/bot-office" className="hy-btn" style={btn}>專案</Link>
         {f.board && <Link to={f.board} className="hy-btn" style={btn}>待辦</Link>}
         {rosterById(fig.id)?.group === 'helper' && <Link to="/ai-army?tab=helpers" className="hy-btn" style={btn}>詳細</Link>}
         {fig.id === 'atlas' && <Link to="/ai-army?tab=helpers" className="hy-btn" style={btn}>系統健康</Link>}
+        <ChatLink fig={fig} />
       </div>
     </section>
   )
@@ -420,6 +459,7 @@ export default function LifeIsland() {
   const fixtureOn = memorialFixture(search)
   const [panel, setPanel] = useState(null)
   const [sceneTick, setSceneTick] = useState(0)
+  const [bubbleTick, setBubbleTick] = useState(0)
 
   useEffect(() => {
     if (!gl && sel && fallbackCardRef.current) {
@@ -458,11 +498,27 @@ export default function LifeIsland() {
     if (!api) return
     for (const [id, v] of Object.entries(data.bots)) if (v) {
       api.setBotStatus(id, v.status)
+      if (v.recency) api.setBotRecency(id, v.recency)
       const a = deriveAttention(v)
       const mark = todoMarker(a)
       api.setBotAttention(id, mark.alert, a.reasons, mark.todoDot)
     }
-  }, [data.bots, gl])
+  }, [data.bots, gl, sceneTick])
+
+  useEffect(() => {
+    const id = setInterval(() => setBubbleTick(n => n + 1), 4200)
+    return () => clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api?.setBotBubbles) return
+    const entries = FIGURES.map(fig => ({ id: fig.id, ...data.bots[fig.id] }))
+    const shown = pickBubbleIds(entries, { offset: bubbleTick })
+    const next = {}
+    for (const id of shown) next[id] = bubbleText(data.bots[id])
+    api.setBotBubbles(next)
+  }, [data.bots, gl, sceneTick, bubbleTick])
 
   // 專案建築跟既有的 Bot Office 輪詢走，這裡不再另打一支。簽章沒變，場景不會重做網格。
   // 清單換了、專案不在了，就把即時網格與名牌清掉。失敗且沒有上一份清單時同樣回到靜態外觀。

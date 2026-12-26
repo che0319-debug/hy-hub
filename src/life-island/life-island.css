@@ -55,6 +55,13 @@
 
 .li-label-bot span { display: none; font-weight: 500; color: #4a5568; }
 .li-label-bot.is-near span { display: inline; }
+.li-label-bot[data-recency="active"] i { background: #2fb36f; }
+.li-label-bot[data-recency="recent"] i { background: #2f6bff; }
+.li-label-bot[data-recency="idle"] i { background: #8d99ab; }
+.li-bubble { position: absolute; left: 0; top: 0; max-width: 168px; padding: 6px 10px; border-radius: 12px; background: #fff; color: #14202a; font-size: 12px; font-weight: 600; line-height: 16px; box-shadow: 0 1px 6px rgba(14, 39, 51, .28); pointer-events: none; white-space: normal; }
+.li-recent { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.li-recent li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; font-size: 13px; line-height: 1.35; }
+@media (max-width: 640px) { .li-recent li { grid-template-columns: 1fr; } }
 
 /* 頂部狀態列：一列，不換行 */
 .li-status { display: flex; gap: 8px; flex-wrap: nowrap; align-items: stretch; margin: 4px 0 14px; min-width: 0; }

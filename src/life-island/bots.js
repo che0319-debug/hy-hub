@@ -8,7 +8,7 @@
 import { Group, Mesh, TorusGeometry, SphereGeometry, MeshBasicMaterial, Shape, ExtrudeGeometry } from 'three';
 import { B, sph, cyl, box } from './geo.js';
 
-export const BOT_COLORS = { atlas: 0x000000, emma: 0x000000, jianxin: 0x000000, ale: 0x000000, xiaoyin: 0xf63898, sam: 0xf39825, p950157: 0x2d85f7, hy: 0x000000, nana: 0xf39825, cw: 0x2d85f7, tiffany: 0x2d85f7, frank: 0x2d85f7, terry: 0x2d85f7, claude: 0xff8a1f, gpt: 0x9bd62c, grokbuild: 0xeceff3 };
+export const BOT_COLORS = { atlas: 0x000000, emma: 0x000000, jianxin: 0x000000, ale: 0x000000, xiaoyin: 0xf63898, sam: 0xf39825, p950157: 0x2d85f7, hy: 0x000000, nana: 0xf39825, cw: 0x2d85f7, tiffany: 0x2d85f7, frank: 0x2d85f7, terry: 0x2d85f7, claude: 0xff8a1f, gpt: 0x9bd62c, grokbuild: 0xeceff3, vita: 0x3cb8a8, buffett: 0x2c4a6e };
 export const WADE_LOOK = { body: 0xf63898, eye: 0xffffff };
 // HY 隊長徽章上的小圓點。顏色取自 Grok Bot 側邊欄 HY 頭像右下角的橘色星徽章（量得 245,147,18）。
 export const LEADER_BADGE_COLOR = 0xf59312;
@@ -66,6 +66,23 @@ function silhouette(kind) {
     s.bezierCurveTo(0.32, 0.07, 0.29, -0.09, 0.16, -0.10);
     s.bezierCurveTo(0.12, -0.20, 0.01, -0.21, -0.06, -0.16);
     s.bezierCurveTo(-0.23, -0.23, -0.30, -0.08, -0.21, 0.02);
+  } else if (kind === 'vita') {
+    // 溫潤清爽的葉形軟糖，跟小因圓角塊、Wade 水滴分開。
+    s.moveTo(0.00, 0.24);
+    s.bezierCurveTo(0.16, 0.20, 0.24, 0.06, 0.20, -0.08);
+    s.bezierCurveTo(0.16, -0.22, 0.04, -0.26, 0.00, -0.18);
+    s.bezierCurveTo(-0.04, -0.26, -0.16, -0.22, -0.20, -0.08);
+    s.bezierCurveTo(-0.24, 0.06, -0.16, 0.20, 0.00, 0.24);
+  } else if (kind === 'buffett') {
+    // 沉穩的圓角盾牌，跟 Sam 六邊形、Nana 雲朵分開。
+    s.moveTo(-0.16, 0.18);
+    s.quadraticCurveTo(-0.20, 0.18, -0.20, 0.10);
+    s.lineTo(-0.20, -0.06);
+    s.quadraticCurveTo(-0.20, -0.20, 0.00, -0.26);
+    s.quadraticCurveTo(0.20, -0.20, 0.20, -0.06);
+    s.lineTo(0.20, 0.10);
+    s.quadraticCurveTo(0.20, 0.18, 0.16, 0.18);
+    s.lineTo(-0.16, 0.18);
   }
   s.closePath();
   const g = new ExtrudeGeometry(s, { depth: 0.24, steps: 1, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.018, bevelSegments: 3, curveSegments: 16 });
@@ -133,7 +150,9 @@ function bodyGeo(kind) {
     case 'hy':
     case 'xiaoyin':
     case 'sam':
-    case 'nana': {
+    case 'nana':
+    case 'vita':
+    case 'buffett': {
       b.add(silhouette(kind), BOT_COLORS[kind], { y: 0.29, g: [0.90, 1.04] });
       portraitEyes(b, 0.151, 0.31);
       if (kind === 'hy') leaderBadge(b);
