@@ -4,7 +4,7 @@ import { deriveOffice, overdueProjects, deriveTodos, deriveRunners, deriveSummar
 import { ROSTER, HELPERS, armyMemberView, armyCountText } from '../src/botRoster.js'
 import { mapOffice, officeTeam } from '../src/botOfficeData.js'
 import { readFileSync } from 'node:fs'
-import { FIGURES, FAMILY_ISLAND, buildingWorld, figureHome, figureFront, islandBotCard } from '../src/life-island/data.js'
+import { FIGURES, FAMILY_ISLAND, buildingWorld, figureHome, figureFront, islandBotCard, botNameplateText } from '../src/life-island/data.js'
 import { BOT_COLORS, WADE_LOOK, LEADER_BADGE_COLOR, makeBot } from '../src/life-island/bots.js'
 import { MeshBasicMaterial, Box3 } from 'three'
 
@@ -216,6 +216,8 @@ test('K 組掛在 950157 底下，各自計數，選核心不混進成員卡', (
     assert.equal(fig.kind, id)
     assert.equal(fig.staticInfo, false)
     assert.equal(fig.dept, person.dept)
+    assert.equal(botNameplateText(fig), person.name, '島上名牌只顯示名稱')
+    assert.doesNotMatch(botNameplateText(fig), /K[123]00/)
     assert.deepEqual(figureHome(fig), buildingWorld('biz', 'hq'))
     assert.deepEqual(islandBotCard(fig, {}, false), { staticInfo: false }, '走即時卡片（角色＋正在做）')
     assert.equal(officeTeam({ id, owner_bot: id }).find(m => m.role === '負責 Bot').name, person.name)
@@ -545,6 +547,16 @@ test('第二批 8：K 組四人的島上站位彼此錯開，且與 950157 不�
   }
   assert.deepEqual(['K100', 'K100', 'K200', 'K300'], ['cw', 'tiffany', 'frank', 'terry'].map(id => ROSTER.find(r => r.id === id).dept))
   for (const id of ['wade', 'nana', 'emma']) { assert.equal(FIGURES.find(f => f.id === id).staticInfo, true); assert.equal(LIVE_FIGS.has(id), true) }
+})
+
+test('Life 島名牌只顯示名稱，不把 K100／K200／K300 接到 CW、Tiffany、Frank、Terry 後面', () => {
+  const src = readFileSync(new URL('../src/life-island/scene.js', import.meta.url), 'utf8')
+  assert.match(src, /botNameplateText/)
+  assert.doesNotMatch(src, /p\.name \+ '・' \+ p\.dept/)
+  assert.doesNotMatch(src, /p\.name \+ '（' \+ p\.dept/)
+  for (const [id, name] of [['cw', 'CW'], ['tiffany', 'Tiffany'], ['frank', 'Frank'], ['terry', 'Terry']]) {
+    assert.equal(botNameplateText(FIGURES.find(f => f.id === id)), name)
+  }
 })
 test('第二批 8：K 組有 open 決策 → you（停在原地），沒專案 → 名下還沒有專案', async () => {
   const { armyMemberView } = await import('../src/botRoster.js')

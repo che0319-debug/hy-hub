@@ -180,6 +180,11 @@ export function islandBotCard(fig) {
   return { staticInfo: false };
 }
 
+// 島上小人名牌只顯示名稱。K 組的 K100／K200／K300 留在詳情卡的角色說明，不寫進名牌。
+export function botNameplateText(fig) {
+  return fig?.name || '';
+}
+
 // 狀態色的意義（全站一致，見 hy-ui 風格 A）
 export const STATUS_INFO = {
   wait: '等待／追蹤中',
