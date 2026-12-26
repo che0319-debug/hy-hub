@@ -322,6 +322,15 @@ export async function fetchTodaySchedule() {
   return res.json();
 }
 
+export async function fetchWeekSchedule() {
+  const res = await fetch(`${API_BASE}/api/hy-city/week-schedule`, {
+    headers: { ...authHeaders() },
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`fetchWeekSchedule failed: ${res.status}`);
+  return res.json();
+}
+
 export async function fetchMobileState() {
   const res = await fetch(`${API_BASE}/api/mobile/state`, {
     headers: { ...authHeaders() },
