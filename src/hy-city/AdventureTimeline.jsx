@@ -1,12 +1,13 @@
 import { landmarkById } from './landmarks.mjs'
+import { PlaceIcon } from './PixelPortrait'
 import { TL_HOURS, layoutAdventureNodes, nodeAnchor, timelinePct, walkedPct } from './timeline.mjs'
 
 const HY_SRC = `${import.meta.env.BASE_URL}avatars/hy.png`
 
 export default function AdventureTimeline({
-  events, gaps, hm, isToday, onPickGap, onPickEvent,
+  events, gaps, hm, isToday, nightRest, onPickGap, onPickEvent,
 }) {
-  const nodes = layoutAdventureNodes(events, gaps)
+  const nodes = layoutAdventureNodes(events, gaps, { nightRest })
   const nowPct = isToday ? walkedPct(hm) : 0
   const showNow = isToday && nowPct > 0 && nowPct < 100
   const current = (events || []).find(e => e.start <= hm && hm < (e.end || '24:00'))
@@ -25,21 +26,27 @@ export default function AdventureTimeline({
         {nodes.map(node => (
           <div
             key={node.id}
-            className={'hc-adv-node is-' + nodeAnchor(node.pct) + (node.lane ? ' is-low' : ' is-high') + (node.type === 'gap' ? ' is-gap' : '')}
+            className={'hc-adv-node is-' + nodeAnchor(node.pct) + (node.lane ? ' is-low' : ' is-high') + (node.type === 'gap' ? ' is-gap' : '') + (node.type === 'night' ? ' is-night' : '')}
             style={{ left: `${node.pct}%` }}
           >
             {node.type === 'gap' ? (
               <button type="button" className="hc-adv-gap" onClick={() => onPickGap?.(node.gap)}>
                 <span className="hc-qball">?</span>
-                <span className="hc-gapchip">自由探索 {node.hours}h</span>
+                <span className="hc-gapchip">空檔 {node.hours}h ?</span>
               </button>
+            ) : node.type === 'night' ? (
+              <div className="hc-adv-night">
+                <span className="hc-nightchip">夜間休息段</span>
+              </div>
             ) : (
               <button type="button" className="hc-adv-quest" data-k={node.event.landmark} onClick={() => onPickEvent?.(node.event)}>
-                <span className="hc-adv-badge" data-k={node.event.landmark}>{node.glyph}</span>
+                <span className="hc-adv-badge" data-k={node.event.landmark}>
+                  <PlaceIcon landmark={node.event.landmark} title={node.event.title} category={node.category} size={16} />
+                </span>
                 <span className="hc-adv-scroll">
                   <i>{node.event.start}</i>
                   <b>{landmarkById(node.event.landmark).short}</b>
-                  <em>{node.event.title}{node.extras?.length ? ` 等 ${node.extras.length + 1} 件` : ''}</em>
+                  <em>{node.event.title}{node.extras?.length ? ` +${node.extras.length}` : ''}</em>
                 </span>
               </button>
             )}

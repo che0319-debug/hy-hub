@@ -1,5 +1,6 @@
 // 金色 ? 空檔：平日連續空白 >= 2 小時、週末 >= 3 小時。只看 07:00–22:00。
-// 探索空檔（時間軸／行事曆推薦卡）改看 06:00–24:00，連續空白 >= 1.5 小時。
+// 探索空檔（時間軸／行事曆推薦卡）看 06:00–21:30，連續空白 >= 1.5 小時。
+// 21:30 之後改為夜間休息段，不再跳出金色自由探索。
 import { hmToMin, isWeekend, minToHm } from './time.mjs'
 
 export const DAY_START = '07:00'
@@ -8,7 +9,9 @@ export const WEEKDAY_GAP_MIN = 120
 export const WEEKEND_GAP_MIN = 180
 export const EXPLORE_GAP_MIN = 90
 export const EXPLORE_DAY_START = '06:00'
-export const EXPLORE_DAY_END = '24:00'
+export const EXPLORE_DAY_END = '21:30'
+export const NIGHT_REST_START = '21:30'
+export const NIGHT_REST_END = '24:00'
 
 export function gapThresholdMin(ymd) {
   return isWeekend(ymd) ? WEEKEND_GAP_MIN : WEEKDAY_GAP_MIN
@@ -110,4 +113,22 @@ export function findExploreGaps(events, ymd) {
   }
   if (windowEnd > cursor) pushGap(cursor, windowEnd)
   return gaps
+}
+
+export function findNightRest(ymd) {
+  const start = hmToMin(NIGHT_REST_START)
+  const end = hmToMin(NIGHT_REST_END)
+  const minutes = end - start
+  return {
+    id: `night-${ymd}`,
+    date: ymd,
+    start: NIGHT_REST_START,
+    end: NIGHT_REST_END,
+    minutes,
+    hours: Math.round((minutes / 60) * 10) / 10,
+    night: true,
+    gold: false,
+    mark: '休',
+    label: '夜間休息段',
+  }
 }
