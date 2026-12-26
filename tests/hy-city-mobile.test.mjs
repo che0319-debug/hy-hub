@@ -6,8 +6,11 @@ import {
   hideGlobalBottomNav, isMobileWidth, locationCapsule, parseCityTab,
 } from '../src/hy-city/mobileHome.mjs'
 import {
-  buildAdventureCards, latestChatBubbles, latestOpenWishes,
+  adventureFocusIndex, buildAdventureCards, latestChatBubbles, latestOpenWishes, pickBotSaid,
 } from '../src/hy-city/mobileAdventure.mjs'
+import { heroPresence } from '../src/hy-city/presence.mjs'
+import { pickVisibleMapBots } from '../src/hy-city/activity.mjs'
+import { formatSpanTime } from '../src/hy-city/time.mjs'
 import {
   CAL_FILTERS, buildVerticalTimeline, domainDots, filterEventsByDomain,
   mondayWeekDays, shiftWeek,
@@ -57,6 +60,10 @@ test('三頁手機版渲染必要區塊，且只有一顆重播鍵', () => {
   assert.match(ui, /今日冒險/)
   assert.match(ui, /今日 3 行小報 · 真實日記/)
   assert.match(ui, /Bot 剛說/)
+  assert.match(ui, /日均留白/)
+  assert.match(ui, /足跡/)
+  assert.match(css, /hc-m-metric/)
+  assert.match(css, /align-items:center/)
   assert.match(ui, /待排許願/)
   assert.match(ui, /隨手記一句/)
   assert.match(ui, /記感想/)
@@ -78,7 +85,7 @@ test('三頁手機版渲染必要區塊，且只有一顆重播鍵', () => {
   assert.match(css, /min-height:44px/)
   assert.match(html, /viewport-fit=cover/)
   assert.equal(formatMobileDate('2026-12-26'), '12/26 (六)')
-  assert.equal(locationCapsule('保養館'), 'HY · 在保養館')
+  assert.equal(locationCapsule('保養館'), 'HY・在保養館')
 })
 
 test('今日冒險橫滑卡會穿插空檔推薦，並標示進行中', () => {
@@ -98,6 +105,51 @@ test('今日冒險橫滑卡會穿插空檔推薦，並標示進行中', () => {
   assert.equal(cards[2].title, 'skin bar')
   assert.deepEqual(latestChatBubbles([{ id: 1 }, { id: 2 }, { id: 3 }], 2).map(x => x.id), [2, 3])
   assert.equal(latestOpenWishes([{ title: '散步', status: 'open' }, { title: '已排', status: 'scheduled' }]).length, 1)
+  const pointCards = buildAdventureCards({
+    events: [{ id: 'log-1', start: '08:10', end: '08:10', title: '早餐', landmark: 'home', lifeLog: true, bot: 'xiaoyin' }],
+    gaps: [],
+    hm: '09:00',
+    isToday: true,
+  })
+  assert.equal(pointCards[0].timeLabel, '08:10')
+  assert.equal(pointCards[0].point, true)
+  assert.equal(formatSpanTime('08:10', '08:10'), '08:10')
+  assert.equal(formatSpanTime('08:10', '09:00'), '08:10–09:00')
+  assert.equal(adventureFocusIndex(cards, { isToday: true, hm: '09:30' }), 0)
+  assert.equal(adventureFocusIndex(cards, { isToday: true, hm: '11:00' }), 1)
+  assert.equal(adventureFocusIndex(cards, { isToday: false, hm: '19:00' }), 0)
+})
+
+test('Bot 剛說不重複小報，位置膠囊與地圖共用同一來源', () => {
+  const brief = ['早上在科技園開會。', '傍晚去保養。']
+  const said = pickBotSaid({
+    bubbles: [
+      { id: 'b1', botId: 'hy', name: 'HY', text: '早上在科技園開會。', kind: 'brief' },
+      { id: 'b2', botId: 'vita', name: 'Vita', text: '記得補水，晚上早點休息。' },
+      { id: 'b3', botId: 'hy', name: 'HY', text: '傍晚去保養。', kind: 'brief' },
+    ],
+    briefLines: brief,
+    activity: { feed: [{ id: 'f1', name: 'Wade', text: '有空伸展十分鐘也好。' }] },
+  })
+  assert.equal(said.some(row => brief.includes(row.text)), false)
+  assert.ok(said.some(row => row.name === 'Vita' || row.name === 'Wade'))
+  const fallback = pickBotSaid({
+    bubbles: [{ id: 'h1', botId: 'hy', name: 'HY', text: '早上在科技園開會。' }],
+    briefLines: brief,
+  })
+  assert.equal(fallback.length, 1)
+  assert.equal(brief.includes(fallback[0].text), false)
+
+  const atHome = heroPresence({ landmark: 'home', moving: false })
+  assert.equal(atHome.capsule, 'HY・在住宅區')
+  assert.equal(atHome.bubble, '在住宅區')
+  const roaming = heroPresence({ landmark: 'home', moving: true })
+  assert.equal(roaming.capsule, 'HY・巡遊中')
+  assert.equal(roaming.bubble, '巡遊中')
+  assert.deepEqual(pickVisibleMapBots({
+    events: [{ bot: 'vita', landmark: 'care' }, { bot: 'p950157', landmark: 'lab' }],
+    limit: 3,
+  }).sort(), ['p950157', 'vita'])
 })
 
 test('行事曆四曆篩選、週一到週日與直向時間軸', () => {

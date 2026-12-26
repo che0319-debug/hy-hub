@@ -57,12 +57,12 @@
 .hc-heat{stroke:#E0A04A; stroke-linecap:round; filter:drop-shadow(0 0 2.4px #F0C36A)}
 .hc-hsrtrail{stroke:#E0A04A; stroke-width:1.3; stroke-dasharray:1.6 1.3; filter:drop-shadow(0 0 2px #F0C36A)}
 .hc-trail-stamp{
-  position:absolute; transform:translate(-50%,-50%); z-index:5; pointer-events:none;
+  position:absolute; transform:translate(-50%,-50%); z-index:7; pointer-events:none;
   padding:1px 5px; border-radius:999px; background:#FFF4D6; border:1px solid #C48A2A;
   color:#6A4310; font-size:10px; font-weight:700;
 }
 .hc-bldg,.hc-hero,.hc-resident{position:absolute; transform:translate(-50%,-50%); border:0; background:transparent; padding:0; cursor:pointer}
-.hc-bldg{min-width:44px; min-height:28px; z-index:3}
+.hc-bldg{min-width:44px; min-height:28px; z-index:6}
 .hc-bldg-name{
   display:inline-flex; align-items:center; min-height:20px; padding:0 7px; border-radius:8px;
   background:#FFF8EE; border:1.5px solid #6B4A2A; color:#3A2A1A;
@@ -76,7 +76,8 @@
   display:inline-flex; align-items:center; min-height:28px; padding:0 10px; border-radius:999px;
   border:1px solid #C48A2A; background:#FFF4D6; color:#6A4310; font:inherit; font-size:12px; font-weight:700;
 }
-.hc-resident,.hc-hero{z-index:4}
+.hc-resident{z-index:4}
+.hc-hero{z-index:5}
 .hc-hero{display:flex; flex-direction:column; align-items:center; gap:1px}
 .hc-bubble{
   max-width:132px; padding:2px 7px; border-radius:10px; background:#FFFDF9; border:1px solid var(--hc-line);

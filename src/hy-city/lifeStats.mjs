@@ -129,6 +129,7 @@ export function weekBalance(dayRowsList = []) {
   let busyMin = 0
   let freeMin = 0
   const all = []
+  const dayCount = Math.max(1, (Array.isArray(dayRowsList) ? dayRowsList.length : 0) || 7)
   for (const rows of dayRowsList) {
     const rhythm = dayRhythm(rows)
     busyMin += rhythm.busyMin
@@ -137,13 +138,22 @@ export function weekBalance(dayRowsList = []) {
   }
   const domains = domainHours(all)
   const top = [...domains].sort((a, b) => b.minutes - a.minutes || b.count - a.count)[0]
+  const freeH = round1(freeMin / 60)
   return {
     busyH: round1(busyMin / 60),
-    freeH: round1(freeMin / 60),
+    freeH,
+    dailyFreeH: round1(freeH / dayCount),
+    dayCount,
     topDomain: top?.label || '個人',
     topCount: top?.count || 0,
     domains,
   }
+}
+
+export function weekDailyFreeHours(balance, dayCount = 7) {
+  if (balance?.dailyFreeH != null) return balance.dailyFreeH
+  const days = Math.max(1, Number(dayCount) || 7)
+  return round1((Number(balance?.freeH) || 0) / days)
 }
 
 export function weekRhythmLine(balance) {
@@ -157,7 +167,11 @@ export function isFutureGap(gap, today, hm) {
   if (gap.date > today) return true
   if (gap.date < today) return false
   const end = hmToMin(gap.end)
+  const start = hmToMin(gap.start)
   const now = hmToMin(hm)
   if (end == null || now == null) return false
-  return end > now
+  if (end <= now) return false
+  // 已開始超過半小時的空檔視為過去，不再推薦。
+  if (start != null && start <= now - 30) return false
+  return true
 }

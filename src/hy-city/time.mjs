@@ -33,6 +33,18 @@ export function isWeekend(ymd) {
   return w === 0 || w === 6
 }
 
+export function isPointTime(start, end) {
+  if (!start) return false
+  if (!end) return true
+  return String(start) === String(end)
+}
+
+export function formatSpanTime(start, end) {
+  if (!start) return ''
+  if (isPointTime(start, end)) return String(start)
+  return `${start}–${end}`
+}
+
 export function hmToMin(hm) {
   const m = String(hm || '').match(/^(\d{1,2}):(\d{2})$/)
   if (!m) return null

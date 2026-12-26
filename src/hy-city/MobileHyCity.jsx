@@ -5,14 +5,16 @@ import MiniChat from './MiniChat'
 import { BotBadge, PlaceIcon } from './PixelPortrait'
 import { landmarkById } from './landmarks.mjs'
 import { personById } from './cast.mjs'
-import { formatHours } from './lifeStats.mjs'
+import { formatHours, weekDailyFreeHours } from './lifeStats.mjs'
 import { assignGapRecommendations, dayTheme } from './weekTheme.mjs'
 import { dayRhythm } from './lifeStats.mjs'
-import { addDays, formatMdWeek } from './time.mjs'
+import { addDays, formatMdWeek, formatSpanTime } from './time.mjs'
+import { pickVisibleMapBots } from './activity.mjs'
+import { heroPresence } from './presence.mjs'
 import {
-  CITY_TABS, MORE_LINKS, formatMobileDate, locationCapsule,
+  CITY_TABS, MORE_LINKS, formatMobileDate,
 } from './mobileHome.mjs'
-import { buildAdventureCards, latestChatBubbles, latestOpenWishes } from './mobileAdventure.mjs'
+import { adventureFocusIndex, buildAdventureCards, latestOpenWishes, pickBotSaid } from './mobileAdventure.mjs'
 import {
   CAL_FILTERS, buildVerticalTimeline, domainDots, eventsAtLandmark,
   filterEventsByDomain, mondayWeekDays, shiftWeek, weekdayLabel,
@@ -31,7 +33,7 @@ export default function MobileHyCity(props) {
     briefView, chatBubbles, wishes, lifeLogs,
     dayHero, dayTrail, dayStops, dayVisited, pingIds, selectedLm, mood, festival,
     weekHero, weekTrail, weekVisited, weekHeat, visitCounts, weekReplayPath, replay, setReplay,
-    weekLine, weekHighlightRows, rhythmGaps, rowsOnDate,
+    weekLine, weekHighlightRows, rhythmGaps, rowsOnDate, activity,
     approveDraft, approveBusy, approveError, approveSuccess,
     onConfirmApprove, onCancelApprove, onOpenApprove,
     onPickLandmark, onPickBot, onPickPing,
@@ -48,6 +50,7 @@ export default function MobileHyCity(props) {
   const [calAnchor, setCalAnchor] = useState(today)
   const [weekPicked, setWeekPicked] = useState(today)
   const dayStripRef = useRef(null)
+  const adventureRef = useRef(null)
   const weekStrip = useMemo(() => mondayWeekDays(calAnchor), [calAnchor])
   const dayGaps = useMemo(
     () => (gaps || []).filter(g => !skippedGaps?.includes(g.id)),
@@ -64,10 +67,22 @@ export default function MobileHyCity(props) {
     hm,
     isToday: pickedDate === today,
   }), [timelineEvents, dayGaps, dayRecs, hm, pickedDate, today])
-  const botSaid = latestChatBubbles(chatBubbles, 2)
-  const openWishes = latestOpenWishes(wishes, 2)
-  const here = landmarkById(dayHero?.landmark || selectedLm)
   const briefLines = briefView?.source === 'live' ? (briefView.lines || []) : []
+  const botSaid = pickBotSaid({ bubbles: chatBubbles, briefLines, activity, limit: 2 })
+  const openWishes = latestOpenWishes(wishes, 2)
+  const presence = heroPresence(dayHero)
+  const dayResidentIds = useMemo(() => pickVisibleMapBots({
+    events: timelineEvents,
+    activity,
+    pingIds,
+    limit: 3,
+  }), [timelineEvents, activity, pingIds])
+  const weekResidentIds = useMemo(() => pickVisibleMapBots({
+    events: (weekDayRows || []).flat(),
+    activity,
+    pingIds: [],
+    limit: 3,
+  }), [weekDayRows, activity])
   const filteredDayEvents = useMemo(
     () => filterEventsByDomain(dayEvents, domainFilter),
     [dayEvents, domainFilter],
@@ -87,6 +102,17 @@ export default function MobileHyCity(props) {
     const node = root?.querySelector?.('[data-today="1"]')
     node?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'smooth' })
   }, [mode, today])
+
+  useEffect(() => {
+    if (mode !== 'day') return
+    const root = adventureRef.current
+    if (!root) return
+    const idx = adventureFocusIndex(adventure, { isToday: pickedDate === today, hm })
+    const card = root.children?.[idx]
+    if (!card) return
+    const left = Math.max(0, card.offsetLeft - 8)
+    root.scrollTo?.({ left, behavior: 'auto' })
+  }, [mode, adventure, pickedDate, today, hm])
 
   async function submitQuick(kind) {
     const text = quick.trim()
@@ -174,11 +200,13 @@ export default function MobileHyCity(props) {
               selected={selectedLm}
               pingIds={pingIds}
               expression={mood.expression}
-              walking={pickedDate === today}
+              walking={pickedDate === today && presence.moving}
               mapKind="day"
               mapDate={pickedDate}
               visitedIds={dayVisited}
-              locationCapsule={locationCapsule(here.name)}
+              locationCapsule={presence.capsule}
+              residentIds={dayResidentIds}
+              mobileMap
               onPickLandmark={id => { onPickLandmark(id); setLandmarkOpen(id) }}
               onPickBot={onPickBot}
               onPickPing={onPickPing}
@@ -188,7 +216,7 @@ export default function MobileHyCity(props) {
           <section className="hc-card">
             <h2 className="hc-title">今日冒險</h2>
             {adventure.length === 0 && <p className="hc-m-empty">今天還沒有行程。空檔出現時會給推薦。</p>}
-            <div className="hc-m-adv">
+            <div className="hc-m-adv" ref={adventureRef}>
               {adventure.map(card => (
                 <button
                   key={card.id}
@@ -202,7 +230,10 @@ export default function MobileHyCity(props) {
                   {card.type === 'event' ? (
                     <>
                       <i className="hc-m-bar" data-d={card.domain} />
-                      <time>{card.start}{card.end ? `–${card.end}` : ''}</time>
+                      <time>
+                        {card.timeLabel || formatSpanTime(card.start, card.end)}
+                        {card.point && <span className="hc-m-foot">足跡</span>}
+                      </time>
                       {card.live && <span className="hc-m-live">進行中</span>}
                       <b><PlaceIcon landmark={card.landmark} title={card.title} /> {card.title}</b>
                       <small>{card.place}</small>
@@ -265,9 +296,9 @@ export default function MobileHyCity(props) {
           <header className="hc-m-weeksum">
             <h1>本週節奏 · {weekStart.slice(5).replace('-', '/')}–{addDays(weekStart, 6).slice(5).replace('-', '/')}</h1>
             <div className="hc-m-metrics">
-              <span className="hc-m-chip">忙碌 {formatHours(weekBal.busyH)}h</span>
-              <span className="hc-m-chip">留白 {formatHours(weekBal.freeH)}h</span>
-              <span className="hc-m-chip">最重：{weekBal.topDomain}</span>
+              <span className="hc-m-metric">忙碌 {formatHours(weekBal.busyH)}h</span>
+              <span className="hc-m-metric">日均留白 {formatHours(weekDailyFreeHours(weekBal))}h</span>
+              <span className="hc-m-metric">最重：{weekBal.topDomain}</span>
             </div>
           </header>
           <div className="hc-m-days" ref={dayStripRef} aria-label="本週七天節奏">
@@ -294,7 +325,7 @@ export default function MobileHyCity(props) {
             <h2 className="hc-title">{formatMdWeek(weekPicked)} 行程</h2>
             {weekFocusRows.length === 0 && <p className="hc-m-empty">這天還沒有行程。</p>}
             {weekFocusRows.filter(e => !e.allDay).slice(0, 6).map(ev => (
-              <p key={ev.id} className="hc-m-brief">{ev.start} {ev.title}</p>
+              <p key={ev.id} className="hc-m-brief">{formatSpanTime(ev.start, ev.end)} {ev.title}</p>
             ))}
             <button
               type="button"
@@ -322,6 +353,9 @@ export default function MobileHyCity(props) {
               replay={{ ...replay, path: weekReplayPath }}
               expression="happy"
               walking={false}
+              festival={festival}
+              residentIds={weekResidentIds}
+              mobileMap
               onPickLandmark={id => { onPickLandmark(id); setLandmarkOpen(id) }}
             />
             <div className="hc-m-replay">
@@ -410,7 +444,10 @@ export default function MobileHyCity(props) {
               {calTimeline.map(row => (
                 row.type === 'event' ? (
                   <article key={row.id} className="hc-m-tlitem">
-                    <time>{row.start}</time>
+                    <time>
+                      {row.point ? (row.start || '足跡') : row.start}
+                      {row.point && <span className="hc-m-foot">足跡</span>}
+                    </time>
                     <i className="hc-m-bar" data-d={row.domain} />
                     <div>
                       <b>{row.title}</b>
@@ -515,7 +552,7 @@ export default function MobileHyCity(props) {
               <p key={ev.id}>{ev.start} {ev.title}</p>
             ))}
             {landmarkDetail.logs.map(log => (
-              <p key={log.id}>{log.time} {log.title}{log.note ? `。${log.note}` : ''}</p>
+              <p key={log.id}>{log.time || '足跡'} {log.title}{log.note ? `。${log.note}` : ''}</p>
             ))}
             <button type="button" className="hc-btn" onClick={() => setLandmarkOpen(null)}>關閉</button>
           </div>
