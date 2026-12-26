@@ -6,6 +6,7 @@ const EXPR_SHORT = { happy: '開', focus: '專', busy: '忙', idle: '閒' }
 
 export default function PixelPortrait({
   id, name, size = 48, expression = 'happy', umbrella = false, selected = false, ping = false,
+  showExpr = true,
 }) {
   const person = personById(id)
   const label = name || person?.name || id
@@ -20,9 +21,11 @@ export default function PixelPortrait({
       data-id={id}
     >
       <img src={avatarUrl(id)} alt="" width={size} height={size} />
-      <i className="hc-expr" data-e={expression} aria-label={EXPRESSION_LABEL[expression] || '開心'}>
-        {compact ? (EXPR_SHORT[expression] || '開') : (EXPRESSION_LABEL[expression] || '開心')}
-      </i>
+      {showExpr && (
+        <i className="hc-expr" data-e={expression} aria-label={EXPRESSION_LABEL[expression] || '開心'}>
+          {compact ? (EXPR_SHORT[expression] || '開') : (EXPRESSION_LABEL[expression] || '開心')}
+        </i>
+      )}
       {umbrella && <i className="hc-umbrella" aria-hidden="true" />}
       {ping && <b className="hc-ping" aria-label="有新動態">!</b>}
     </span>

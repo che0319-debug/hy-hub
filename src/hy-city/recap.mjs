@@ -1,48 +1,93 @@
-// 睡前 3 行今日小報。固定三行，不含失敗／逾期。
+// 今日 3 行小報：只講真實非例行、非空檔行程與即時動態。
 import { landmarkById } from './landmarks.mjs'
 import { containsFailLabel } from './wishlist.mjs'
+import { highlightEvents, isDailyRoutineEvent, isEmptySlotEvent } from './filters.mjs'
 
 export function buildDailyRecap({
-  landmarks = [], rhythm = '', food = '', wishesDone = [], bots = [], events = [],
-  draftsDone = [], tomorrowEvents = [],
+  events = [], tomorrowEvents = [], activity = null, today = '',
 } = {}) {
-  const places = (landmarks.length ? landmarks : uniqueLandmarks(events)).map(id => landmarkById(id).short)
-  const line1 = places.length ? `今天去了：${places.join('、')}` : '今天多半待在熟悉的地方，這樣也很好。'
-  const done = [...(wishesDone || []), ...(draftsDone || [])].filter(Boolean)
-  const highlight = done.length
-    ? `小亮點：完成了「${done[0]}」`
-    : (events[0] ? `小亮點：有走到「${events[0].title}」` : `小亮點：${rhythm || guessRhythm(events)}`)
-  const foodText = food || guessFood(events)
-  const line2 = `${highlight}；飲食：${foodText}`
-  const tomorrow = (tomorrowEvents || []).filter(e => !e.allDay)
-  const line3 = tomorrow.length
-    ? `明天輕鬆提示：第一場是 ${tomorrow[0].start} 的「${tomorrow[0].title}」，今晚可以早點休息。`
-    : '明天輕鬆提示：目前沒有排定行程，空白也可以慢慢用。'
+  const real = highlightEvents(events).filter(e => !e.allDay)
+  const line1 = wentLine(real)
+  const line2 = highlightLine(real, activity, today)
+  const line3 = tomorrowLine(tomorrowEvents)
   const lines = [line1, line2, line3]
-  if (lines.some(containsFailLabel)) {
-    return ['今天走過熟悉的街區。', '小亮點：有做事也有留白。', '明天輕鬆提示：空白也可以慢慢用。']
+  if (lines.some(containsFailLabel) || lines.some(l => /【空檔】|梳洗\/儀態|飲食：【空檔】/.test(l))) {
+    return [
+      '今天去了：今天以居家／彈性安排為主',
+      '小亮點：今天步調偏鬆，空白可以慢慢用。',
+      '明天輕鬆提示：明天沒有特別外出行程，白天可自由安排',
+    ]
   }
   return lines
 }
 
-function uniqueLandmarks(events) {
-  const ids = []
-  for (const e of events || []) {
-    if (e.landmark && !ids.includes(e.landmark)) ids.push(e.landmark)
+function wentLine(events) {
+  const outs = []
+  const seen = new Set()
+  for (const ev of events) {
+    if (isHomeLike(ev)) continue
+    const place = placeLabel(ev)
+    const key = `${ev.start}|${place}|${ev.title}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    outs.push(`${ev.start} ${place}・${shortTitle(ev.title)}`)
   }
-  return ids
+  if (!outs.length) return '今天去了：今天以居家／彈性安排為主'
+  return `今天去了：${outs.join('、')}`
 }
 
-function guessRhythm(events) {
-  const n = (events || []).length
-  if (n >= 5) return '行程比較滿，晚上適合留白'
-  if (n <= 1) return '步調偏鬆，有空白可以補一個小願望'
-  return '有做事也有空檔'
+function highlightLine(events, activity, today) {
+  const live = todayActivityLines(activity, today)
+  if (live.length) return `小亮點：${live[0]}`
+  if (events[0]) return `小亮點：${events[0].start} ${shortTitle(events[0].title)}`
+  return '小亮點：今天沒有特別行程，空白可以慢慢用。'
 }
 
-function guessFood(events) {
-  const hit = (events || []).find(e => e.landmark === 'care' || e.landmark === 'home' || /吃|餐|營養|咖啡/.test(e.title || ''))
-  return hit ? hit.title : '記得吃點東西'
+function tomorrowLine(tomorrowEvents) {
+  const real = highlightEvents(tomorrowEvents).filter(e => !e.allDay)
+  if (!real.length) return '明天輕鬆提示：明天沒有特別外出行程，白天可自由安排'
+  return `明天輕鬆提示：第一場是 ${real[0].start} 的「${shortTitle(real[0].title)}」`
+}
+
+export function todayActivityLines(activity, today) {
+  if (!activity || activity.offline) return []
+  const rows = []
+  for (const row of activity.feed || []) {
+    const text = String(row.text || '').trim()
+    if (!text) continue
+    if (isEmptySlotEvent({ title: text }) || isDailyRoutineEvent({ title: text })) continue
+    if (/目前沒有新動態/.test(text)) continue
+    if (today && row.at && !String(row.at).startsWith(today) && !String(row.at).includes(today.slice(5))) {
+      // 沒有日期的動態仍可用；有日期但不是今天就略過
+      if (/^\d{4}-\d{2}-\d{2}/.test(String(row.at)) && !String(row.at).startsWith(today)) continue
+    }
+    rows.push(`${row.name ? `${row.name}：` : ''}${text}`)
+  }
+  if (!rows.length) {
+    for (const [id, bot] of Object.entries(activity.bots || {})) {
+      if (bot?.recency !== 'active' && bot?.recency !== 'recent') continue
+      const text = String(bot.text || '').trim()
+      if (!text || /目前沒有新動態/.test(text)) continue
+      if (isEmptySlotEvent({ title: text }) || isDailyRoutineEvent({ title: text })) continue
+      rows.push(`${bot.name || id}：${text}`)
+    }
+  }
+  return rows.slice(0, 3)
+}
+
+function isHomeLike(ev) {
+  if (ev.landmark === 'hall') return true
+  if (ev.landmark === 'home' && /在家|居家|放空|留白/.test(ev.title || '')) return true
+  return false
+}
+
+function placeLabel(ev) {
+  if (ev.location) return ev.location
+  return landmarkById(ev.landmark).short
+}
+
+function shortTitle(title) {
+  return String(title || '').replace(/^【空檔】/, '').trim()
 }
 
 export function isEveningHour(hour) {

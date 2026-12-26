@@ -1,10 +1,14 @@
 // 金色 ? 空檔：平日連續空白 >= 2 小時、週末 >= 3 小時。只看 07:00–22:00。
+// 探索空檔（時間軸／行事曆推薦卡）改看 06:00–24:00，連續空白 >= 1.5 小時。
 import { hmToMin, isWeekend, minToHm } from './time.mjs'
 
 export const DAY_START = '07:00'
 export const DAY_END = '22:00'
 export const WEEKDAY_GAP_MIN = 120
 export const WEEKEND_GAP_MIN = 180
+export const EXPLORE_GAP_MIN = 90
+export const EXPLORE_DAY_START = '06:00'
+export const EXPLORE_DAY_END = '24:00'
 
 export function gapThresholdMin(ymd) {
   return isWeekend(ymd) ? WEEKEND_GAP_MIN : WEEKDAY_GAP_MIN
@@ -64,4 +68,46 @@ export function findGaps(events, ymd, { dayStart = DAY_START, dayEnd = DAY_END }
 
 export function countGaps(events, ymd) {
   return findGaps(events, ymd).length
+}
+
+export function findExploreGaps(events, ymd) {
+  const windowStart = hmToMin(EXPLORE_DAY_START)
+  const windowEnd = hmToMin(EXPLORE_DAY_END)
+  const spans = (Array.isArray(events) ? events : [])
+    .map(eventSpan)
+    .filter(Boolean)
+    .map(s => ({ start: Math.max(windowStart, s.start), end: Math.min(windowEnd, s.end) }))
+    .filter(s => s.end > s.start)
+    .sort((a, b) => a.start - b.start)
+
+  const merged = []
+  for (const span of spans) {
+    const last = merged[merged.length - 1]
+    if (last && span.start <= last.end) last.end = Math.max(last.end, span.end)
+    else merged.push({ ...span })
+  }
+
+  const gaps = []
+  let cursor = windowStart
+  const pushGap = (from, to) => {
+    const minutes = to - from
+    if (minutes >= EXPLORE_GAP_MIN) {
+      gaps.push({
+        id: `explore-${ymd}-${minToHm(from)}`,
+        date: ymd,
+        start: minToHm(from),
+        end: minToHm(to),
+        minutes,
+        hours: Math.round((minutes / 60) * 10) / 10,
+        gold: true,
+        mark: '?',
+      })
+    }
+  }
+  for (const span of merged) {
+    if (span.start > cursor) pushGap(cursor, span.start)
+    cursor = Math.max(cursor, span.end)
+  }
+  if (windowEnd > cursor) pushGap(cursor, windowEnd)
+  return gaps
 }
