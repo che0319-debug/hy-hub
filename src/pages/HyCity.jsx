@@ -261,6 +261,34 @@ export default function HyCity() {
       )}
 
       {mode === 'day' && (
+        <section className="hc-card hc-timeline-bar">
+          <div className="hy-card-head"><h2 className="hc-title">今日時間軸</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
+          <div className="hc-timeline-h">
+            {timelineNodes.length === 0 && <p className="hy-note">這天沒有行程，空檔會亮起金色問號。</p>}
+            {timelineNodes.map(node => node.type === 'gap' ? (
+              <button key={node.id} type="button" className="hc-tl-node hc-tl-gap" onClick={() => draftSuggest(matched || HEAL_CARDS[2], node)}>
+                <span className="hc-qball">?</span>
+                <span className="hc-gapchip">空檔 {node.hours} 小時</span>
+              </button>
+            ) : (
+              <div key={node.id} className="hc-tl-node">
+                <span className="hc-tl-dot" />
+                <time>{node.start}</time>
+                <small>{node.title}</small>
+              </div>
+            ))}
+          </div>
+          {drafts.filter(d => d.date === pickedDate && d.status === 'draft').map(d => (
+            <div key={d.id} className="hc-draft">
+              <span>{d.start} {d.title}（本地草稿）</span>
+              <button type="button" className="hc-btn" onClick={() => { completeDraft(store(), d.id); const logNow = loadDayLog(store(), today); saveDayLog(store(), today, { ...logNow, wishesDone: [...logNow.wishesDone, d.title] }); refreshLocal(); cheerUp('完成了，記上一筆。') }}>完成這件</button>
+              <button type="button" className="hc-btn" onClick={() => { returnDraftToWishlist(store(), d.id); refreshLocal(); setDialog({ kind: 'hero', line: '已回到許願箱，等下一個合適空檔。' }) }}>退回許願箱</button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {mode === 'day' && (
         <div className="hc-layout is-day">
           <CityMap
             hero={hero}
@@ -306,31 +334,6 @@ export default function HyCity() {
               )}
             </section>
 
-            <section className="hc-card">
-              <div className="hy-card-head"><h2 className="hc-title">今日時間軸</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
-              <div className="hc-timeline-h">
-                {timelineNodes.length === 0 && <p className="hy-note">這天沒有行程，空檔會亮起金色問號。</p>}
-                {timelineNodes.map(node => node.type === 'gap' ? (
-                  <button key={node.id} type="button" className="hc-tl-node hc-tl-gap" onClick={() => draftSuggest(matched || HEAL_CARDS[2], node)}>
-                    <span className="hc-qball">?</span>
-                    <span className="hc-gapchip">空檔 {node.hours} 小時</span>
-                  </button>
-                ) : (
-                  <div key={node.id} className="hc-tl-node">
-                    <span className="hc-tl-dot" />
-                    <time>{node.start}</time>
-                    <small>{node.title}</small>
-                  </div>
-                ))}
-              </div>
-              {drafts.filter(d => d.date === pickedDate && d.status === 'draft').map(d => (
-                <div key={d.id} className="hc-draft">
-                  <span>{d.start} {d.title}（本地草稿）</span>
-                  <button type="button" className="hc-btn" onClick={() => { completeDraft(store(), d.id); const logNow = loadDayLog(store(), today); saveDayLog(store(), today, { ...logNow, wishesDone: [...logNow.wishesDone, d.title] }); refreshLocal(); cheerUp('完成了，記上一筆。') }}>完成這件</button>
-                  <button type="button" className="hc-btn" onClick={() => { returnDraftToWishlist(store(), d.id); refreshLocal(); setDialog({ kind: 'hero', line: '已回到許願箱，等下一個合適空檔。' }) }}>退回許願箱</button>
-                </div>
-              ))}
-            </section>
           </div>
         </div>
       )}
@@ -442,7 +445,7 @@ export default function HyCity() {
       {mode !== 'calendar' && (
         <section className="hc-card hc-dialogbar">
           <div className="hc-rpg-pair is-solo">
-            <div className="hc-face"><PixelPortrait id="hy" name="HY" size={64} expression={mood.expression} umbrella={weather.raining} /><span>HY · {mood.expressionLabel}</span></div>
+            <div className="hc-face"><PixelPortrait id="hy" name="HY" size={52} expression={mood.expression} umbrella={weather.raining} /><span>HY · {mood.expressionLabel}</span></div>
             <p className="hc-speech">{dialog?.line || mood.line}</p>
           </div>
           <form className="hc-input" onSubmit={e => { e.preventDefault(); submitCommand(false) }}>

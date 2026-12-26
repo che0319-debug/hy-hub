@@ -5,7 +5,7 @@
   --hc-sage:#7E9F77; --hc-sage-2:#8CA884; --hc-sage-h:#6D8D66; --hc-sand:#F2E8D5;
   --hc-clay:#DF7A5E; --hc-gold:#EAB348; --hc-shadow:0 8px 24px rgba(90,70,40,.08);
   max-width:1440px; margin:0 auto; color:var(--hc-ink); background:var(--hc-bg);
-  display:flex; flex-direction:column; gap:8px; font-family:'Noto Sans TC',system-ui,sans-serif;
+  display:flex; flex-direction:column; gap:6px; font-family:'Noto Sans TC',system-ui,sans-serif;
   overflow-x:hidden;
 }
 .hc-page *{box-sizing:border-box}
@@ -128,6 +128,13 @@
   padding:0 14px; font:inherit; background:#fff; color:var(--hc-ink);
 }
 .hc-dialogbar{margin-top:0}
+.hc-timeline-bar{width:100%; padding:8px 12px}
+.hc-timeline-bar .hc-timeline-h{justify-content:space-between; gap:8px; overflow-x:auto; margin:4px 0 0; padding:2px 0}
+.hc-timeline-bar .hc-tl-node{flex:1 1 0; min-width:88px}
+.hc-dialogbar{padding:8px 12px}
+.hc-dialogbar .hc-face{padding:4px}
+.hc-dialogbar .hc-input{margin-top:6px}
+.hc-dialogbar .hc-btn,.hc-dialogbar .hc-input input{min-height:36px}
 .hc-rpgmask{position:fixed; inset:0; background:rgba(58,52,46,.28); z-index:80; display:flex; align-items:center; justify-content:flex-end; padding:24px 28px 24px 42%}
 .hc-rpgbox{width:min(520px,100%); background:var(--hc-card); border:1px solid var(--hc-line); border-radius:18px; padding:14px; box-shadow:var(--hc-shadow)}
 .hc-botdot{display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 4px 0 0}
@@ -202,8 +209,9 @@
 @keyframes hc-fall{to{transform:translateY(420px)}}
 @keyframes hc-pulse{50%{box-shadow:0 0 0 10px rgba(234,179,72,.18), 0 0 22px rgba(234,179,72,.85)}}
 @media (min-width:900px){
-  .hc-layout.is-day{display:grid; grid-template-columns:minmax(0,1.05fr) minmax(280px,.95fr); gap:10px; align-items:start}
-  .hc-layout.is-day .hc-map{position:sticky; top:8px; max-height:calc(100vh - 250px); aspect-ratio:auto; height:calc(100vh - 250px)}
+  .hc-layout.is-day{display:grid; grid-template-columns:minmax(0,1.05fr) minmax(280px,.95fr); gap:10px; align-items:stretch}
+  .hc-layout.is-day .hc-map{position:sticky; top:8px; max-height:calc(100vh - 430px); aspect-ratio:auto; height:calc(100vh - 430px)}
+  .hc-layout.is-day .hc-panel{min-height:calc(100vh - 430px)}
 }
 @media (max-width:899px){
   .hc-week{grid-template-columns:1fr 1fr}
