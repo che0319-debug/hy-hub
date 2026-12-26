@@ -128,8 +128,8 @@
   padding:0 14px; font:inherit; background:#fff; color:var(--hc-ink);
 }
 .hc-dialogbar{margin-top:0}
-.hc-timeline-bar{width:100%; padding:8px 12px 10px; overflow:hidden}
-.hc-adv-head{margin-bottom:16px; position:relative; z-index:6; background:var(--hc-card)}
+.hc-timeline-bar{width:100%; padding:8px 12px 16px; overflow:hidden}
+.hc-adv-head{margin-bottom:8px; position:relative; z-index:6; background:var(--hc-card)}
 .hc-timeline-bar .hc-timeline-h{justify-content:space-between; gap:8px; overflow-x:auto; margin:4px 0 0; padding:2px 0}
 .hc-timeline-bar .hc-tl-node{flex:1 1 0; min-width:88px}
 .hc-dialogbar{padding:8px 12px}
@@ -150,7 +150,7 @@
   box-shadow:0 0 0 6px rgba(234,179,72,.22); border:0;
 }
 .hc-tl-node time,.hc-tl-node small{font-size:11px; color:var(--hc-muted); margin-top:4px}
-.hc-gapchip{display:inline-flex; margin-top:4px; padding:2px 8px; border-radius:999px; background:#F8E7B8; color:#8A5A20; font-size:11px}
+.hc-gapchip{display:inline-flex; margin-top:4px; padding:2px 8px; border-radius:999px; background:#F8E7B8; color:#8A5A20; font-size:11px; white-space:nowrap}
 
 .hc-near{display:flex; flex-wrap:wrap; gap:8px}
 .hc-near-item{width:68px; border:0; background:transparent; display:flex; flex-direction:column; align-items:center; gap:4px; font:inherit; font-size:12px; cursor:pointer; color:var(--hc-ink)}
@@ -217,19 +217,21 @@
 .hc-quick button{display:flex; justify-content:space-between; align-items:center; width:100%; min-height:52px; padding:8px 12px; border:1px solid var(--hc-line); border-radius:14px; background:var(--hc-sand); font:inherit; cursor:pointer; text-align:left}
 .hc-wishpane .hc-card{min-height:calc(100vh - 130px)}
 
-.hc-adv{position:relative; padding:0 12px 8px; min-height:248px}
-.hc-adv-hours{position:relative; height:16px; margin:88px 22px 8px}
+.hc-adv{position:relative; padding:0 8px 0; min-height:0}
+.hc-adv-hours{position:relative; height:16px; margin:68px 22px 4px}
 .hc-adv-hours span{position:absolute; transform:translateX(-50%); font-size:10px; color:var(--hc-muted)}
-.hc-adv-track{position:relative; height:8px; margin:0 22px 90px}
+.hc-adv-track{position:relative; height:8px; margin:0 22px 76px}
 .hc-adv-future,.hc-adv-walked{position:absolute; left:0; top:3px; height:3px; border-radius:999px}
 .hc-adv-future{right:0; background:repeating-linear-gradient(90deg, #E8D7B8 0 8px, transparent 8px 14px)}
 .hc-adv-walked{background:#E0A04A; box-shadow:0 0 8px rgba(224,160,74,.55)}
 .hc-adv-node{position:absolute; transform:translateX(-50%); z-index:2}
 .hc-adv-node.is-start{transform:translateX(0)}
 .hc-adv-node.is-end{transform:translateX(-100%)}
-.hc-adv-node.is-high{bottom:30px}
-.hc-adv-node.is-low{top:16px}
+.hc-adv-node.is-high{bottom:26px}
+.hc-adv-node.is-low{top:12px}
 .hc-adv-quest,.hc-adv-gap{border:0; background:transparent; padding:0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; font:inherit; color:var(--hc-ink)}
+.hc-adv-node.is-end .hc-adv-gap,.hc-adv-node.is-end .hc-adv-quest{align-items:flex-end}
+.hc-adv-gap .hc-gapchip{white-space:nowrap}
 .hc-adv-badge{
   width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center;
   background:#FFF4D6; border:2px solid #C48A2A; font-size:13px;
@@ -251,9 +253,9 @@
 @keyframes hc-bob{50%{transform:translate(-50%, calc(-50% - 3px))}}
 @media (min-width:900px){
   .hc-layout.is-day,.hc-layout.is-week{display:grid; grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr); gap:10px; align-items:stretch}
-  .hc-layout.is-day .hc-map,.hc-layout.is-week .hc-map{position:sticky; top:8px; max-height:calc(100vh - 250px); aspect-ratio:auto; height:calc(100vh - 250px)}
-  .hc-layout.is-day .hc-panel,.hc-layout.is-week .hc-panel{min-height:calc(100vh - 250px)}
-  .hc-layout.is-week .hc-mapcard{display:flex; flex-direction:column; min-height:calc(100vh - 250px)}
+  .hc-layout.is-day .hc-map,.hc-layout.is-week .hc-map{position:sticky; top:8px; max-height:calc(100vh - 210px); aspect-ratio:auto; height:calc(100vh - 210px)}
+  .hc-layout.is-day .hc-panel,.hc-layout.is-week .hc-panel{min-height:calc(100vh - 210px)}
+  .hc-layout.is-week .hc-mapcard{display:flex; flex-direction:column; min-height:calc(100vh - 210px)}
   .hc-layout.is-week .hc-map{flex:1; height:auto; max-height:none}
 }
 @media (max-width:899px){
