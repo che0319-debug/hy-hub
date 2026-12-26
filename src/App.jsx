@@ -5,6 +5,8 @@ import BottomNav from './layout/BottomNav'
 import { InboxProvider } from './inbox/InboxContext'
 import Sidebar from './layout/Sidebar'
 import { fetchDispatchSessions } from './api'
+import useMobileViewport from './hy-city/useMobileViewport'
+import { hideGlobalBottomNav } from './hy-city/mobileHome.mjs'
 
 export const SessionContext = createContext(null)
 
@@ -20,6 +22,8 @@ export default function App() {
     setCollapsed(v => { const n = !v; try { localStorage.setItem('hy_sidebar_collapsed', n ? '1' : '0') } catch { /* 無痕模式等，忽略 */ } return n })
   }
   const location = useLocation()
+  const mobile = useMobileViewport()
+  const cityMobile = hideGlobalBottomNav({ width: mobile ? 390 : 1280, pathname: location.pathname })
   const pilotRoute = location.pathname.startsWith('/ai-work') || location.pathname.startsWith('/bot-office')
   const worldRoute = location.pathname.startsWith('/life-island') || location.pathname.startsWith('/hy-city')   // 桌面版一律不顯示頂欄（站名與手機版入口在側欄）；世界頁內容再貼齊最上緣
 
@@ -54,9 +58,9 @@ export default function App() {
   return (
     <SessionContext.Provider value={{ sessions, addSession, removeSession, refreshSessions }}>
       <InboxProvider>
-      <div className={"app-shell min-h-screen" + (location.pathname === '/goals' ? ' is-goals' : '')}>
+      <div className={"app-shell min-h-screen" + (location.pathname === '/goals' ? ' is-goals' : '') + (cityMobile ? ' is-city-mobile' : '')}>
         <Sidebar collapsed={collapsed} />
-        <BottomNav />
+        {!cityMobile && <BottomNav />}
         <button
           type="button"
           onClick={toggleSide}

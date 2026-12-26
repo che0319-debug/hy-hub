@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { defaultHomePath } from './hy-city/mobileHome.mjs'
 import './index.css'
 import App from './App'
 import Home from './pages/Home'
@@ -30,11 +31,16 @@ function ExpertTeamRedirect() {
   return <Navigate to="/ai-army" replace />
 }
 
+function DefaultHome() {
+  const width = typeof window !== 'undefined' ? window.innerWidth : 1280
+  return <Navigate to={defaultHomePath(width)} replace />
+}
+
 function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<App />}>
-        <Route index element={<Navigate to="/life-island" replace />} />
+        <Route index element={<DefaultHome />} />
         <Route path="home" element={<Home />} />
         {/* 舊 /inbox 導到 Bot Office 專案列表。待決核示在各專案卡片上。 */}
         <Route path="inbox" element={<Navigate to="/bot-office" replace />} />
@@ -65,6 +71,7 @@ function AppRoutes() {
         <Route path="settings" element={<Settings />} />
         <Route path="life-island" element={<Suspense fallback={<p className="hy-lede">載入 HY Life 島…</p>}><LifeIsland /></Suspense>} />
         <Route path="hy-city" element={<Suspense fallback={<p className="hy-lede">載入 HY City…</p>}><HyCity /></Suspense>} />
+        <Route path="hy-city/:tab" element={<Suspense fallback={<p className="hy-lede">載入 HY City…</p>}><HyCity /></Suspense>} />
         <Route path="obsidian" element={<Obsidian />} />
       </Route>
     </Routes>
