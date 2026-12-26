@@ -2,18 +2,25 @@
 import { landmarkById } from './landmarks.mjs'
 import { containsFailLabel } from './wishlist.mjs'
 
-export function buildDailyRecap({ landmarks = [], rhythm = '', food = '', wishesDone = [], bots = [], events = [] } = {}) {
+export function buildDailyRecap({
+  landmarks = [], rhythm = '', food = '', wishesDone = [], bots = [], events = [],
+  draftsDone = [], tomorrowEvents = [],
+} = {}) {
   const places = (landmarks.length ? landmarks : uniqueLandmarks(events)).map(id => landmarkById(id).short)
-  const line1 = places.length ? `今天走過：${places.join('、')}` : '今天多半待在熟悉的地方，這樣也很好。'
-  const rhythmText = rhythm || guessRhythm(events)
+  const line1 = places.length ? `今天去了：${places.join('、')}` : '今天多半待在熟悉的地方，這樣也很好。'
+  const done = [...(wishesDone || []), ...(draftsDone || [])].filter(Boolean)
+  const highlight = done.length
+    ? `小亮點：完成了「${done[0]}」`
+    : (events[0] ? `小亮點：有走到「${events[0].title}」` : `小亮點：${rhythm || guessRhythm(events)}`)
   const foodText = food || guessFood(events)
-  const line2 = `節奏：${rhythmText}；飲食：${foodText}`
-  const wishText = wishesDone.length ? wishesDone.join('、') : '還沒解鎖新的許願'
-  const botText = bots.length ? bots.join('、') : '今天 Bot 們各自忙著'
-  const line3 = `許願：${wishText}。來訪：${botText}`
+  const line2 = `${highlight}；飲食：${foodText}`
+  const tomorrow = (tomorrowEvents || []).filter(e => !e.allDay)
+  const line3 = tomorrow.length
+    ? `明天輕鬆提示：第一場是 ${tomorrow[0].start} 的「${tomorrow[0].title}」，今晚可以早點休息。`
+    : '明天輕鬆提示：目前沒有排定行程，空白也可以慢慢用。'
   const lines = [line1, line2, line3]
   if (lines.some(containsFailLabel)) {
-    return ['今天走過熟悉的街區。', '節奏：有做事也有留白；飲食：有好好吃飯。', '許願：還在清單裡等下一個空檔。來訪：Bot 們有來打招呼。']
+    return ['今天走過熟悉的街區。', '小亮點：有做事也有留白。', '明天輕鬆提示：空白也可以慢慢用。']
   }
   return lines
 }
@@ -34,7 +41,7 @@ function guessRhythm(events) {
 }
 
 function guessFood(events) {
-  const hit = (events || []).find(e => e.landmark === 'bistro' || /吃|餐|咖啡/.test(e.title || ''))
+  const hit = (events || []).find(e => e.landmark === 'care' || e.landmark === 'home' || /吃|餐|營養|咖啡/.test(e.title || ''))
   return hit ? hit.title : '記得吃點東西'
 }
 

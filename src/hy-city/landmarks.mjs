@@ -1,51 +1,75 @@
-// HY City 核心地標。map 座標是底圖百分比：label 是標籤 pill，anchor 是路線／角色站位。
+// HY City 地標。map 座標是底圖百分比：label 在建築正上方，stand 是建築前方馬路／廣場站位。
 export const LANDMARKS = [
-  { id: 'home', name: 'Home 居家', short: '居家', hint: '回家充電、放空', label: [32.5, 31], anchor: [37, 30] },
-  { id: 'lab', name: 'Tech Lab 工研院 K 組', short: '工研院', hint: '本業與 K 組', label: [65.5, 30], anchor: [60, 30] },
-  { id: 'bistro', name: 'Alley Bistro 輕食餐館', short: '輕食', hint: '吃飯與營養', label: [25.5, 56], anchor: [33, 52] },
-  { id: 'gym', name: 'Gym 健身房', short: '健身', hint: '活動身體', label: [73.5, 56], anchor: [65, 52] },
-  { id: 'cafe', name: 'Alley Cafe / Park 咖啡館與街區', short: '街區', hint: '手沖、散步、留白', label: [28.5, 83], anchor: [38, 73] },
-  { id: 'plaza', name: 'Financial Plaza 金融廣場', short: '金融', hint: '財務與副業', label: [72.5, 83], anchor: [62, 75] },
+  { id: 'home', name: '住宅區', short: '住宅區', hint: '回家、家人與接送', bot: 'xiaoyin', label: [27.5, 11.5], stand: [38.0, 41.5], icon: 'home' },
+  { id: 'lab', name: '科技園', short: '科技園', hint: '工研院與 K 組', bot: 'p950157', label: [71.0, 10.5], stand: [61.0, 41.0], icon: 'lab' },
+  { id: 'care', name: '保養館', short: '保養館', hint: '健檢、保養與營養', bot: 'vita', label: [21.0, 39.0], stand: [34.5, 64.5], icon: 'care' },
+  { id: 'gym', name: '健身中心', short: '健身', hint: '重訓與活動身體', bot: 'wade', label: [78.0, 39.0], stand: [66.0, 64.5], icon: 'gym' },
+  { id: 'cafe', name: '英語咖啡廳', short: '英語咖啡', hint: '英文與手沖', bot: 'emma', label: [22.0, 67.0], stand: [33.5, 89.0], icon: 'cafe' },
+  { id: 'park', name: '湖畔公園', short: '湖畔', hint: '電影、休閒與出遊', bot: 'ale', label: [48.5, 62.5], stand: [50.0, 81.5], icon: 'park' },
+  { id: 'dojo', name: '修練館', short: '修練館', hint: '成長與修練', bot: 'jianxin', label: [50.0, 28.5], stand: [50.0, 52.5], icon: 'dojo' },
+  { id: 'finance', name: '金融塔', short: '金融塔', hint: '財經、投資與市場', bot: 'buffett', label: [58.5, 66.0], stand: [54.0, 90.5], icon: 'finance' },
+  { id: 'biz', name: '商業中心', short: '商業', hint: '事業、樂川與提案', bot: 'sam', label: [81.0, 64.5], stand: [71.0, 86.5], icon: 'biz' },
+  { id: 'hall', name: '市政廳', short: '市政廳', hint: '個人總覽', bot: 'hy', label: [79.5, 88.5], stand: [74.5, 93.0], icon: 'hall' },
 ]
+
+const ALIAS = { bistro: 'care', plaza: 'finance' }
 
 export const LANDMARK_BY_ID = Object.fromEntries(LANDMARKS.map(l => [l.id, l]))
 
 const RULES = [
-  { id: 'lab', keys: ['工研院', 'itri', 'k組', 'k 組', 'tech lab', '實驗室', '站會', '週報', '審查', '專案'] },
-  { id: 'bistro', keys: ['午餐', '晚餐', '早餐', '輕食', '吃飯', '餐廳', 'bistro', '飲食', '營養'] },
-  { id: 'gym', keys: ['健身', '運動', '重訓', '跑步', 'gym', 'wade'] },
-  { id: 'cafe', keys: ['咖啡', '手沖', '公園', '散步', 'cafe', 'park', '街區', '留白'] },
-  { id: 'plaza', keys: ['財務', '投資', '金融', '副業', 'sam', 'buffett', '帳'] },
-  { id: 'home', keys: ['回家', '在家', '居家', '家庭', '放空', '睡覺', '休息'] },
+  { id: 'lab', keys: ['工研院', 'itri', 'k組', 'k 組', '科技園', 'tech lab', '實驗室', '站會', '審查'] },
+  { id: 'home', keys: ['家庭', '接送', '家人', '餐廳', '回家', '在家', '居家', '放空', '小因'] },
+  { id: 'gym', keys: ['健身', '重訓', '運動', '跑步', 'gym', 'wade'] },
+  { id: 'care', keys: ['健檢', '保養', '皮膚', '營養', '輕食', '飲食', 'vita'] },
+  { id: 'finance', keys: ['財經', '投資', '市場', '財務', '金融', 'buffett', '帳'] },
+  { id: 'biz', keys: ['事業', '樂川', '川泱', '提案', '副業', 'sam', 'nana'] },
+  { id: 'cafe', keys: ['英文', '英語', 'emma', '咖啡', '手沖'] },
+  { id: 'park', keys: ['電影', '休閒', '出遊', '公園', '散步', '湖畔', '阿樂'] },
+  { id: 'dojo', keys: ['成長', '修練', '道場', '劍心'] },
 ]
 
-export function landmarkById(id) {
-  return LANDMARK_BY_ID[id] || LANDMARK_BY_ID.home
+export function resolveLandmarkId(id) {
+  const key = ALIAS[id] || id
+  return LANDMARK_BY_ID[key] ? key : 'hall'
 }
 
-export function inferLandmark(title, source) {
+export function landmarkById(id) {
+  return LANDMARK_BY_ID[resolveLandmarkId(id)] || LANDMARK_BY_ID.hall
+}
+
+export function inferLandmark(title, source, calendar) {
   const text = `${title || ''} ${source || ''}`.toLowerCase()
   for (const rule of RULES) {
     if (rule.keys.some(k => text.includes(k.toLowerCase()))) return rule.id
   }
-  if (/950157|工作/.test(text)) return 'lab'
-  if (/家庭|小因/.test(text)) return 'home'
-  return 'home'
+  if (calendar === 'work' || /950157|工作/.test(text)) return 'lab'
+  if (calendar === 'family' || /家庭|小因/.test(text)) return 'home'
+  return 'hall'
+}
+
+export function inferBot(landmarkId, title) {
+  const lm = landmarkById(landmarkId)
+  if (lm.id === 'biz' && /樂川|川泱|nana/.test(String(title || '').toLowerCase())) return 'nana'
+  return lm.bot
 }
 
 export function inferAction(landmarkId, title) {
   const t = String(title || '')
-  if (landmarkId === 'cafe') return t.includes('咖啡') ? '喝手沖咖啡' : '在街區走走'
-  if (landmarkId === 'bistro') return '吃一頓剛好的餐'
-  if (landmarkId === 'gym') return '活動身體'
-  if (landmarkId === 'lab') return '在工研院做事'
-  if (landmarkId === 'plaza') return '看財務與副業'
-  if (/放空|休息/.test(t)) return '在家放空'
-  return '待在家裡'
+  const id = resolveLandmarkId(landmarkId)
+  if (id === 'cafe') return /英文|英語/.test(t) ? '練英文' : '在英語咖啡廳'
+  if (id === 'care') return '照顧身體與營養'
+  if (id === 'gym') return '活動身體'
+  if (id === 'lab') return '在科技園做事'
+  if (id === 'finance') return '看市場與財務'
+  if (id === 'biz') return '處理事業進度'
+  if (id === 'park') return '在湖畔走走'
+  if (id === 'dojo') return '去修練館'
+  if (id === 'home') return /放空|休息/.test(t) ? '在家放空' : '在住宅區'
+  return t || '在市政廳看看今天'
 }
 
 export const HEAL_CARDS = [
-  { title: '輕食晚餐', minutes: 45, landmark: 'bistro', category: 'food' },
-  { title: '輕鬆散步', minutes: 30, landmark: 'cafe', category: 'rest' },
-  { title: '合法留白', minutes: 60, landmark: 'home', category: 'rest' },
+  { title: '輕食與營養', minutes: 45, landmark: 'care', category: 'food' },
+  { title: '湖畔散步', minutes: 30, landmark: 'park', category: 'rest' },
+  { title: '在家留白', minutes: 60, landmark: 'home', category: 'rest' },
 ]

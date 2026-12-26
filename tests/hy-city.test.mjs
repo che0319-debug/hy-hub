@@ -13,7 +13,11 @@ import { fallbackWeather, parseWeather, weatherKind } from '../src/hy-city/weath
 import { detectFestival } from '../src/hy-city/festivals.mjs'
 import { buildDailyRecap } from '../src/hy-city/recap.mjs'
 import { parseHeroCommand } from '../src/hy-city/commands.mjs'
-import { demoDayEvents } from '../src/hy-city/schedule.mjs'
+import { inferLandmark, inferBot } from '../src/hy-city/landmarks.mjs'
+import { normalizeWeekPayload, trailStops } from '../src/hy-city/schedule.mjs'
+import { pickMapPings, cityActivityFromPayload, emptyActivity } from '../src/hy-city/activity.mjs'
+import { heroExpression, liveHeroLine } from '../src/hy-city/mood.mjs'
+import { weekLifeBars, weekHighlight } from '../src/hy-city/progress.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -25,8 +29,10 @@ test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () =
   assert.ok(bots.some(b => b.id === 'vita'))
   assert.ok(bots.some(b => b.id === 'buffett'))
   assert.equal(bots.some(b => b.id === 'hy'), false)
-  assert.equal(botColor('p950157'), '#' + BOT_COLORS.p950157.toString(16).padStart(6, '0'))
-  assert.equal(botColor('vita'), '#' + BOT_COLORS.vita.toString(16).padStart(6, '0'))
+  assert.equal(botColor('p950157'), '#2D85F7')
+  assert.equal(botColor('vita'), '#3CB8A8')
+  assert.notEqual(botColor('hy'), '#000000')
+  assert.equal('#' + BOT_COLORS.p950157.toString(16).padStart(6, '0'), '#2d85f7')
 })
 
 test('金色 ? 空檔：平日連續空白 >= 2 小時才亮', () => {
@@ -100,12 +106,13 @@ test('3 行今日小報固定三行，且不含失敗／逾期', () => {
     food: '輕食午餐',
     wishesDone: ['去喝手沖咖啡'],
     bots: ['Vita', '阿樂'],
+    tomorrowEvents: [{ start: '09:00', title: '晨會' }],
   })
   assert.equal(lines.length, 3)
-  assert.match(lines[0], /居家/)
-  assert.match(lines[0], /街區/)
-  assert.match(lines[2], /手沖咖啡/)
-  assert.match(lines[2], /Vita/)
+  assert.match(lines[0], /住宅區/)
+  assert.match(lines[0], /英語咖啡/)
+  assert.match(lines[1], /手沖咖啡/)
+  assert.match(lines[2], /晨會/)
   assert.equal(lines.some(containsFailLabel), false)
 })
 
@@ -117,22 +124,88 @@ test('文字控制：喝咖啡與在家放空', () => {
   assert.equal(rest.hours, 1)
 })
 
-test('示範週末行程可互動，且頁面不呼叫寫入 Google 行事曆 API', () => {
-  const events = demoDayEvents('2026-12-26')
-  assert.ok(events.length >= 3)
-  assert.ok(events.every(e => e.demo))
+test('真實週曆正規化：三曆欄位對到城市與 Bot，不塞示範行程', () => {
+  const rows = normalizeWeekPayload({
+    events: [
+      { id: 'w1', date: '2026-12-21', start_time: '09:00', end_time: '10:00', title: 'ITRI 站會', calendar: 'work', location: '工研院' },
+      { id: 'f1', date: '2026-12-21', start_time: '18:30', end_time: '20:00', title: '家庭晚餐', calendar: 'family', location: '' },
+      { id: 'p1', date: '2026-12-22', start_time: '07:00', end_time: '08:00', title: '重訓', calendar: 'personal', location: '' },
+      { id: 'p2', date: '2026-12-22', start_time: '19:00', end_time: '20:00', title: '英文課', calendar: 'personal', location: '' },
+    ],
+  })
+  assert.equal(rows.length, 4)
+  assert.equal(rows[0].landmark, 'lab')
+  assert.equal(rows[0].bot, 'p950157')
+  assert.equal(rows[1].landmark, 'home')
+  assert.equal(rows[1].bot, 'xiaoyin')
+  assert.equal(rows[2].landmark, 'gym')
+  assert.equal(inferLandmark('皮膚保養'), 'care')
+  assert.equal(inferBot('care'), 'vita')
+  assert.equal(inferLandmark('市場週報'), 'finance')
+  assert.equal(inferLandmark('樂川提案'), 'biz')
+  assert.equal(inferLandmark('週末電影'), 'park')
+  assert.equal(inferLandmark('成長修練'), 'dojo')
+  assert.equal(inferLandmark('個人雜事', '', 'personal'), 'hall')
+  assert.equal(normalizeWeekPayload(null), null)
+  assert.equal(normalizeWeekPayload({ error: 'nope' }), null)
+})
+
+test('地圖 ! 最多兩個，活動失敗不回示範資料', () => {
+  const activity = cityActivityFromPayload({
+    bots: {
+      vita: { id: 'vita', name: 'Vita', recency: 'active', text: '記得喝水' },
+      '950157': { id: '950157', name: '950157', recency: 'active', text: '站會' },
+      family: { id: 'family', name: '小因', recency: 'recent', text: '家庭備忘' },
+      wade: { id: 'wade', name: 'Wade', recency: 'idle', text: '目前沒有新動態' },
+    },
+    recent_feed: [],
+  })
+  const pings = pickMapPings(activity, [{ landmark: 'lab' }, { landmark: 'care' }], 2)
+  assert.ok(pings.length <= 2)
+  assert.ok(pings.length >= 1)
+  assert.equal(cityActivityFromPayload(null).offline, true)
+  assert.equal(emptyActivity({ offline: true }).feed.length, 0)
+})
+
+test('表情與當下台詞依真實行程切換', () => {
+  assert.equal(heroExpression({ events: [{ start: '09:00', end: '18:00', durationMin: 540, landmark: 'lab', calendar: 'work' }], hm: '10:00' }), 'busy')
+  assert.equal(heroExpression({ events: [{ start: '09:00', end: '10:00', durationMin: 60, landmark: 'lab', calendar: 'work' }], hm: '09:30' }), 'focus')
+  const line = liveHeroLine({ events: [{ start: '15:00', end: '16:00', title: '家庭晚餐' }], hm: '12:00' })
+  assert.match(line, /1 件事/)
+  assert.match(line, /15:00/)
+})
+
+test('本週進度條與亮點只用正向語言', () => {
+  const bars = weekLifeBars([{ landmark: 'gym' }, { landmark: 'care' }, { landmark: 'lab' }])
+  assert.equal(bars.length, 4)
+  assert.ok(bars.every(b => b.value >= 18 && b.value <= 100))
+  const hi = weekHighlight({ events: [{ landmark: 'lab' }], wishes: [{ id: 'w' }], drafts: [{ status: 'done' }] })
+  assert.equal(hi.done, 1)
+  assert.equal(hi.pending, 1)
+  assert.equal(containsFailLabel(hi.title), false)
+})
+
+test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 API', () => {
   const page = readFileSync(new URL('../src/pages/HyCity.jsx', import.meta.url), 'utf8')
   const api = readFileSync(new URL('../src/api.js', import.meta.url), 'utf8')
+  const schedule = readFileSync(new URL('../src/hy-city/schedule.mjs', import.meta.url), 'utf8')
   assert.equal(/calendar\/v3|create_calendar_event|googleapis.com\/calendar/.test(page), false)
-  assert.match(page, /同步 Google 行事曆（Phase 2）/)
-  assert.match(page, /map-base|CityMap/)
+  assert.equal(/示範資料|demoDayEvents|demoWeekEvents|Phase 2/.test(page), false)
+  assert.match(page, /fetchWeekSchedule/)
+  assert.match(page, /fetchIslandActivity/)
+  assert.match(page, /試排進草稿/)
+  assert.match(page, /存進許願清單/)
+  assert.match(page, /先跳過/)
+  assert.match(page, /今日 3 行小報/)
+  assert.match(api, /\/api\/hy-city\/week-schedule/)
+  assert.equal(/demoDayEvents|DEMO_NOTE/.test(schedule), false)
   const css = readFileSync(new URL('../src/hy-city/hy-city.css', import.meta.url), 'utf8')
   assert.match(css, /#FAF6EE/)
   assert.match(css, /#7E9F77/)
   assert.equal(/#1[Dd]4[Ee][Dd]8/.test(css), false)
-  assert.match(page, /fetchTodaySchedule/)
-  assert.match(page, /fetchIslandActivity/)
   assert.equal(/POST.*calendar|saveCalendar|writeCalendar/.test(api), false)
+  const stops = trailStops([{ landmark: 'lab', start: '09:00', title: '站會' }, { landmark: 'home', start: '19:00', title: '回家' }])
+  assert.equal(stops.length, 2)
 })
 
 test('路由與導覽有獨立 HY City，且不改 life-island 路徑', () => {
