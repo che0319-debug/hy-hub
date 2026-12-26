@@ -28,6 +28,10 @@ import {
   clusterKey, clusterOverlaps, loadPrimaryMap, pickPrimaryEvent, savePrimaryChoice,
 } from '../hy-city/conflicts.mjs'
 import { assignGapRecommendations, dayTheme, nextSevenHighlights, weekFacetCounts, weekRhythmGaps } from '../hy-city/weekTheme.mjs'
+import {
+  buildRecDetail, loadRecState, markRecAgreed, markRecCancelled, nextPendingId,
+  pendingRecIds, recStatus, saveRecSuggestion,
+} from '../hy-city/recReview.mjs'
 import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiYmd, weekStartMonday, weekdayUtc } from '../hy-city/time.mjs'
 
 const MODES = [
@@ -91,6 +95,9 @@ export default function HyCity() {
   const [skippedGaps, setSkippedGaps] = useState(() => loadSkip(store()))
   const [openConflict, setOpenConflict] = useState(null)
   const [openRec, setOpenRec] = useState(null)
+  const [recState, setRecState] = useState(() => loadRecState(store()))
+  const [recNote, setRecNote] = useState('')
+  const [suggestOpen, setSuggestOpen] = useState(false)
   const festival = detectFestival(today)
   const season = seasonCapsule(today, festival)
   const weekStart = weekStartMonday(today)
@@ -102,6 +109,7 @@ export default function HyCity() {
     setDrafts(loadDrafts(s))
     setPrimaryMap(loadPrimaryMap(s))
     setSkippedGaps(loadSkip(s))
+    setRecState(loadRecState(s))
   }, [today])
 
   useEffect(() => {
@@ -191,10 +199,25 @@ export default function HyCity() {
   }, [weekEvents, today, horizonPartial])
   const rhythmGaps = useMemo(() => weekRhythmGaps(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const facetCounts = useMemo(() => weekFacetCounts(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
-  const recByGapId = useMemo(() => {
-    const gaps = weekDays.flatMap(day => findExploreGaps(dayRows(day), day).filter(g => !skippedGaps.includes(g.id)))
-    return assignGapRecommendations(gaps, { wishes, rhythmGaps, facetCounts })
-  }, [weekEvents, drafts, wishes, rhythmGaps, facetCounts, skippedGaps, today])
+  const weekGaps = useMemo(
+    () => weekDays.flatMap(day => findExploreGaps(dayRows(day), day)),
+    [weekEvents, drafts, today],
+  )
+  const recByGapId = useMemo(
+    () => assignGapRecommendations(weekGaps, { wishes, rhythmGaps, facetCounts }),
+    [weekGaps, wishes, rhythmGaps, facetCounts],
+  )
+  const recOrder = weekGaps.map(g => g.id)
+  const pendingIds = pendingRecIds(recOrder, recState)
+  const visiblePendingId = pendingIds.find(id => {
+    const gap = weekGaps.find(g => g.id === id)
+    const start = hmToMin(gap?.start)
+    return start != null && start >= 9 * 60 && start < 22 * 60
+  }) || pendingIds[0] || null
+  const selectedRecId = openRec && (recStatus(recState, openRec) !== 'cancelled') ? openRec : visiblePendingId
+  const selectedGap = weekGaps.find(g => g.id === selectedRecId) || recState[selectedRecId]?.gap || null
+  const selectedRec = selectedRecId ? (recByGapId[selectedRecId] || recState[selectedRecId]?.rec) : null
+  const selectedDetail = buildRecDetail({ gap: selectedGap, rec: selectedRec, rhythmGaps })
   const wishPin = wishFocus ? landmarkById(wishFocus.landmark).id : null
 
   function refreshLocal() {
@@ -264,7 +287,36 @@ export default function HyCity() {
     const next = [...new Set([...skippedGaps, gap.id])]
     setSkippedGaps(next)
     saveSkip(store(), next)
-    setOpenRec(null)
+    const state = markRecCancelled(store(), gap.id)
+    setRecState(state)
+    setOpenRec(nextPendingId(recOrder, gap.id, state))
+    setSuggestOpen(false)
+    setRecNote('')
+  }
+
+  function agreeRec(day, gap, rec) {
+    addDraft(store(), {
+      title: rec.title,
+      date: day,
+      start: gap.start,
+      durationMin: rec.minutes,
+      landmark: rec.landmark,
+      status: 'confirmed',
+    })
+    refreshLocal()
+    const detail = buildRecDetail({ gap, rec, rhythmGaps })
+    const state = markRecAgreed(store(), gap.id, { gap, rec, detail })
+    setRecState(state)
+    setOpenRec(gap.id)
+    cheerUp(`已同意「${rec.title}」，排進本機確認行程。`)
+  }
+
+  function submitRecSuggestion() {
+    if (!selectedRecId || !recNote.trim()) return
+    const state = saveRecSuggestion(store(), selectedRecId, recNote)
+    setRecState(state)
+    setRecNote('')
+    setSuggestOpen(false)
   }
 
   const dialogProps = {
@@ -444,23 +496,56 @@ export default function HyCity() {
                   wishes={wishes}
                   recByGapId={recByGapId}
                   skippedGaps={skippedGaps}
+                  recState={recState}
+                  selectedRecId={selectedRecId}
                   primaryMap={primaryMap}
                   openConflict={openConflict}
-                  openRec={openRec}
                   onToggleConflict={id => setOpenConflict(v => v === id ? null : id)}
                   onPickPrimary={(cluster, eventId) => {
                     const key = clusterKey(cluster)
                     setPrimaryMap(savePrimaryChoice(store(), key, eventId))
                   }}
-                  onOpenRec={id => setOpenRec(id)}
-                  onAgreeRec={(day, gap, rec) => draftSuggest(rec, gap, day)}
-                  onSkipRec={skipGap}
+                  onOpenRec={id => { setOpenRec(id); setSuggestOpen(false); setMode('calendar') }}
                   onDropWish={(day, gap, wish) => { setPickedDate(day); draftSuggest(wish, gap, day) }}
                 />
               ))}
             </div>
           </section>
           <aside className="hc-panel hc-wishpane">
+            <section className="hc-card hc-recdetail">
+              <h2 className="hc-title">推薦行程詳情卡</h2>
+              {!selectedDetail && <p className="hy-note">這週沒有待審的推薦空檔。</p>}
+              {selectedDetail && (
+                <>
+                  <p className="hc-speech">{selectedDetail.title}</p>
+                  <p className="hy-note">{selectedDetail.range}</p>
+                  <div className="hc-recbot">
+                    <PixelPortrait id={selectedDetail.botId} name={selectedDetail.bot} size={36} showExpr={false} />
+                    <b>{selectedDetail.bot}</b>
+                  </div>
+                  <div className="hc-rectags">
+                    <span>{selectedDetail.place}</span>
+                    <span>{selectedDetail.domainLabel}</span>
+                  </div>
+                  <p>{selectedDetail.reason}</p>
+                  {recStatus(recState, selectedDetail.id) === 'agreed' && <p className="hy-note">已同意，排進本機確認行程。</p>}
+                  {recState[selectedDetail.id]?.suggestion && <p className="hy-note">已記下你的建議：{recState[selectedDetail.id].suggestion}</p>}
+                  {recStatus(recState, selectedDetail.id) !== 'agreed' && (
+                    <div className="hc-actions">
+                      <button type="button" className="hc-btn is-primary" onClick={() => agreeRec(selectedGap.date, selectedGap, selectedRec)}>同意</button>
+                      <button type="button" className="hc-btn" onClick={() => skipGap(selectedGap)}>取消</button>
+                      <button type="button" className="hc-btn" onClick={() => setSuggestOpen(v => !v)}>給建議</button>
+                    </div>
+                  )}
+                  {suggestOpen && recStatus(recState, selectedDetail.id) !== 'agreed' && (
+                    <form className="hc-recsuggest" onSubmit={e => { e.preventDefault(); submitRecSuggestion() }}>
+                      <input value={recNote} onChange={e => setRecNote(e.target.value)} placeholder="例如：改 30 分鐘" aria-label="推薦調整建議" />
+                      <button type="submit" className="hc-btn is-primary">送出建議</button>
+                    </form>
+                  )}
+                </>
+              )}
+            </section>
             <section className="hc-card">
               <h2 className="hc-title">快速許願清單</h2>
               <p className="hy-note">拖到推薦空檔，或按一下排進草稿。未同意前不會當成正式行程。</p>
@@ -548,8 +633,8 @@ function DialogBar({
 }
 
 function CalendarRow({
-  hour, days, weekEvents, drafts, recByGapId, skippedGaps, primaryMap,
-  openConflict, openRec, onToggleConflict, onPickPrimary, onOpenRec, onAgreeRec, onSkipRec, onDropWish,
+  hour, days, weekEvents, drafts, recByGapId, skippedGaps, recState, selectedRecId, primaryMap,
+  openConflict, onToggleConflict, onPickPrimary, onOpenRec, onDropWish,
 }) {
   return (
     <>
@@ -557,7 +642,7 @@ function CalendarRow({
       {days.map(day => {
         const evs = visibleRows(weekEvents, drafts, day)
         const clusters = clusterOverlaps(evs)
-        const gaps = findExploreGaps(evs, day).filter(g => !skippedGaps.includes(g.id))
+        const gaps = findExploreGaps(evs, day).filter(g => !skippedGaps.includes(g.id) && recStatus(recState, g.id) !== 'cancelled')
         const hourClusters = clusters.filter(c => {
           const primary = pickPrimaryEvent(c.events, primaryMap[clusterKey(c)])
           const s = hmToMin(primary?.start)
@@ -567,7 +652,12 @@ function CalendarRow({
           const s = hmToMin(g.start)
           return s != null && s >= hour * 60 && s < (hour + 1) * 60
         })
+        const agreedHere = Object.values(recState || {}).filter(row => row?.status === 'agreed' && row.gap?.date === day && (() => {
+          const s = hmToMin(row.gap.start)
+          return s != null && s >= hour * 60 && s < (hour + 1) * 60
+        })())
         const rec = gap ? recByGapId?.[gap.id] : null
+        const showPending = gap && rec && recStatus(recState, gap.id) !== 'agreed'
         return (
           <div
             key={day + hour}
@@ -610,20 +700,22 @@ function CalendarRow({
                 </div>
               )
             })}
-            {gap && rec && (
+            {showPending && (
               <div className="hc-reccard">
-                <button type="button" className="hc-freebox" onClick={() => onOpenRec(gap.id)}>
+                <button type="button" className={'hc-freebox' + (selectedRecId === gap.id ? ' is-on' : '')} onClick={() => onOpenRec(gap.id)}>
                   <b>✨ 推薦</b>
                   <span>✨ 推薦：{rec.title}（{rec.bot}）</span>
                 </button>
-                {openRec === gap.id && (
-                  <div className="hc-rec-actions">
-                    <button type="button" className="hc-btn is-primary" onClick={() => onAgreeRec(day, gap, rec)}>同意安排</button>
-                    <button type="button" className="hc-btn" onClick={() => onSkipRec(gap)}>略過</button>
-                  </div>
-                )}
               </div>
             )}
+            {agreedHere.map(row => (
+              <div key={row.gap.id} className="hc-reccard">
+                <button type="button" className={'hc-freebox is-agreed' + (selectedRecId === row.gap.id ? ' is-on' : '')} onClick={() => onOpenRec(row.gap.id)}>
+                  <b>已同意</b>
+                  <span>{row.rec?.title || row.detail?.title}</span>
+                </button>
+              </div>
+            ))}
           </div>
         )
       })}

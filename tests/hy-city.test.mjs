@@ -23,6 +23,10 @@ import { findExploreGaps } from '../src/hy-city/gaps.mjs'
 import { clusterOverlaps, pickPrimaryEvent } from '../src/hy-city/conflicts.mjs'
 import { assignGapRecommendations, dayTheme, nextSevenHighlights, recommendForGap, weekRhythmGaps } from '../src/hy-city/weekTheme.mjs'
 import { layoutAdventureNodes, lanesOverlap, nodeAnchor, timelinePct, walkedPct, TL_HOURS } from '../src/hy-city/timeline.mjs'
+import {
+  buildRecDetail, loadRecState, markRecAgreed, markRecCancelled, nextPendingId,
+  pendingRecIds, saveRecSuggestion,
+} from '../src/hy-city/recReview.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -214,6 +218,11 @@ test('頁面串真實週曆與島上活動，不呼叫寫入 Google 行事曆 AP
   assert.match(page, /hc-domaincaps/)
   assert.match(page, /未來七天重點/)
   assert.match(page, /本週節奏缺口/)
+  assert.match(page, /推薦行程詳情卡/)
+  assert.match(page, /送出建議/)
+  assert.match(page, />同意</)
+  assert.match(page, />取消</)
+  assert.match(page, /給建議/)
   const timelineUi = readFileSync(new URL('../src/hy-city/AdventureTimeline.jsx', import.meta.url), 'utf8')
   assert.match(timelineUi, /avatars\/hy\.png/)
   assert.equal(/weekLifeBars|飲食.*體力.*心情.*專注/.test(page), false)
@@ -370,6 +379,33 @@ test('未來七天重點排除例行，資料不足時標註', () => {
   const partial = nextSevenHighlights(events, '2026-12-26', { coveredUntil: '2026-12-27' })
   assert.equal(partial.partial, true)
   assert.match(partial.note, /本週/)
+})
+
+test('推薦詳情卡含理由，同意／取消／建議會留下本機狀態', () => {
+  const gap = { id: 'explore-2026-12-22-10:00', date: '2026-12-22', start: '10:00', end: '12:00', minutes: 120, hours: 2 }
+  const rec = { title: '湖畔散步 30 分', minutes: 30, landmark: 'park', bot: '阿樂' }
+  const detail = buildRecDetail({
+    gap,
+    rec,
+    rhythmGaps: [{ id: 'rest', label: '充電放鬆' }],
+  })
+  assert.equal(detail.title, '湖畔散步 30 分')
+  assert.match(detail.range, /2026-12-22 10:00–10:30/)
+  assert.equal(detail.botId, 'ale')
+  assert.equal(detail.place, '湖畔')
+  assert.match(detail.reason, /空檔/)
+  assert.match(detail.reason, /充電放鬆/)
+
+  const store = memoryStore()
+  const ids = ['a', 'b', 'c']
+  assert.deepEqual(pendingRecIds(ids, {}), ids)
+  markRecCancelled(store, 'a')
+  assert.equal(nextPendingId(ids, 'a', loadRecState(store)), 'b')
+  saveRecSuggestion(store, 'b', '改 30 分鐘')
+  assert.equal(loadRecState(store).b.suggestion, '改 30 分鐘')
+  markRecAgreed(store, 'b', { gap, rec })
+  assert.equal(loadRecState(store).b.status, 'agreed')
+  assert.deepEqual(pendingRecIds(ids, loadRecState(store)), ['c'])
 })
 
 test('路由與導覽有獨立 HY City，且不改 life-island 路徑', () => {

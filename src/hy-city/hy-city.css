@@ -209,7 +209,17 @@
   color:#8A5A20; font:inherit; font-size:11px; cursor:pointer; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:4px 5px;
 }
 .hc-freebox span{line-height:1.25}
+.hc-freebox.is-on{outline:2px solid #C48A2A; box-shadow:0 0 0 3px rgba(234,179,72,.28)}
+.hc-freebox.is-agreed{border-style:solid; border-color:var(--hc-sage); background:#E4EFD8; color:#3F5A3A}
 .hc-reccard{margin-top:3px}
+.hc-recdetail{margin-bottom:8px}
+.hc-recdetail h2{margin:0 0 8px}
+.hc-recbot{display:flex; align-items:center; gap:8px; margin:8px 0}
+.hc-rectags{display:flex; flex-wrap:wrap; gap:6px; margin:6px 0}
+.hc-rectags span{display:inline-flex; padding:2px 8px; border-radius:999px; background:var(--hc-sand); font-size:12px}
+.hc-recdetail .hc-actions{margin-top:8px}
+.hc-recsuggest{display:flex; flex-wrap:wrap; gap:8px; margin-top:8px}
+.hc-recsuggest input{flex:1; min-width:140px; min-height:40px; border:1px solid var(--hc-line); border-radius:999px; padding:0 12px; font:inherit}
 .hc-rec-actions,.hc-conflict-item{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px}
 .hc-conflict{border:0; background:transparent; color:#8A5A20; font:inherit; font-size:11px; cursor:pointer; padding:0}
 .hc-evwrap{margin-bottom:4px}

@@ -100,8 +100,8 @@ export function addDraft(store, input) {
     end: input.end || null,
     durationMin,
     landmark: input.landmark || inferLandmark(title),
-    status: 'draft',
-    note: '本地草稿，尚未寫入 Google 行事曆',
+    status: input.status === 'confirmed' ? 'confirmed' : 'draft',
+    note: input.status === 'confirmed' ? '已同意的本機確認行程，尚未寫入 Google 行事曆' : '本地草稿，尚未寫入 Google 行事曆',
   }
   return saveDrafts(store, [...loadDrafts(store).filter(d => d.id !== item.id), item])
 }
