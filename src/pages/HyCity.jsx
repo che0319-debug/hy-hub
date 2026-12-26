@@ -809,24 +809,28 @@ export default function HyCity() {
               <ol className="hc-recap-lines">{briefView.lines.map(line => <li key={line}>{line}</li>)}</ol>
             </section>
 
-            <section className="hc-card">
-              <h2 className="hc-title">附近 Bot</h2>
-              <div className="hc-near">
-                {(nearby.length ? nearby : []).map(bot => (
-                  <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id)}>
-                    <PixelPortrait id={bot.id} name={bot.name} size={44} expression={mood.expression} ping={bot.ping} />
-                    <span>{bot.name}</span>
+            <section className="hc-card hc-nearcard">
+              <div className="hc-nearhead">
+                <h2 className="hc-title">附近 Bot</h2>
+                <div className="hc-near">
+                  {(nearby.length ? nearby : []).map(bot => (
+                    <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id)}>
+                      <PixelPortrait id={bot.id} name={bot.name} size={28} expression={mood.expression} ping={bot.ping} showExpr={false} />
+                      <span>{bot.name}</span>
+                    </button>
+                  ))}
+                  {nearby.length === 0 && <p className="hy-note">這一站暫時沒有附近的 Bot。</p>}
+                </div>
+              </div>
+              <div className="hc-wishcompact">
+                <h3 className="hc-subtitle">許願清單 {wishOffline ? '· 離線本機模式' : ''}</h3>
+                {wishes.length === 0 && <p className="hy-note">還沒有許願。想到再加就好。</p>}
+                {wishes.map(w => (
+                  <button key={w.id} type="button" className={'hc-wishrow' + (wishFocus?.id === w.id ? ' is-on' : '')} onClick={() => setWishFocus(w)}>
+                    <span><PlaceIcon landmark={w.landmark} title={w.title} /> {w.title}<small> · {landmarkById(w.landmark).short}</small></span>
                   </button>
                 ))}
-                {nearby.length === 0 && <p className="hy-note">這一站暫時沒有附近的 Bot。</p>}
               </div>
-              <h3 className="hc-subtitle">許願清單 {wishOffline ? '· 離線本機模式' : ''}</h3>
-              {wishes.length === 0 && <p className="hy-note">還沒有許願。想到再加就好。</p>}
-              {wishes.map(w => (
-                <button key={w.id} type="button" className={'hc-wishrow' + (wishFocus?.id === w.id ? ' is-on' : '')} onClick={() => setWishFocus(w)}>
-                  <span><PlaceIcon landmark={w.landmark} title={w.title} /> {w.title}<small> · {landmarkById(w.landmark).short}</small></span>
-                </button>
-              ))}
               {wishFocus && (
                 <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(wishFocus, gaps[0])}>試排進本週草稿</button>
               )}
@@ -869,7 +873,6 @@ export default function HyCity() {
               >
                 {replay.playing && !replay.paused ? '暫停' : '▶ 重播本週'}
               </button>
-              <button type="button" className="hc-btn" onClick={() => setReplay({ playing: true, paused: false, progress: 0 })}>重播</button>
             </div>
           </section>
           <div className="hc-panel">
