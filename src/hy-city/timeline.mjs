@@ -17,6 +17,13 @@ export function timelinePct(hmOrMin) {
   return ((clampMin(min) - TL_START_MIN) / TL_SPAN_MIN) * 100
 }
 
+export function nodeAnchor(pct) {
+  const n = Number(pct)
+  if (n > 90) return 'end'
+  if (n < 8) return 'start'
+  return 'center'
+}
+
 export function walkedPct(hm) {
   const min = hmToMin(hm)
   if (min == null) return 0

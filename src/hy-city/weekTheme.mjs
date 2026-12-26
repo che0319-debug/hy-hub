@@ -79,8 +79,22 @@ export function weekRhythmGaps(events) {
   }))
 }
 
-export function recommendForGap({ gap, wishes = [], rhythmGaps = [], facetCounts = [] } = {}) {
-  const wish = (wishes || []).find(w => (Number(w.minutes) || 60) <= (gap?.minutes || 90)) || wishes[0]
+export const GAP_REC_POOL = [
+  { title: '重訓 45 分', minutes: 45, landmark: 'gym', bot: 'Wade', facet: 'move' },
+  { title: '保養／飲食檢視', minutes: 45, landmark: 'care', bot: 'Vita', facet: 'move' },
+  { title: '英文口說 20 分', minutes: 20, landmark: 'cafe', bot: 'Emma', facet: 'rest' },
+  { title: '湖畔散步 30 分', minutes: 30, landmark: 'park', bot: '阿樂', facet: 'rest' },
+  { title: '副業點子整理', minutes: 45, landmark: 'biz', bot: 'Sam', facet: 'side' },
+  { title: '家庭放鬆／採買', minutes: 45, landmark: 'home', bot: '小因', facet: 'family' },
+  { title: '整理本業重點 45 分', minutes: 45, landmark: 'lab', bot: '950157', facet: 'work' },
+]
+
+export function recommendForGap({
+  gap, wishes = [], rhythmGaps = [], facetCounts = [], usedTitles = [], slotIndex = 0,
+} = {}) {
+  const used = new Set(usedTitles || [])
+  const fits = item => (Number(item.minutes) || 45) <= (gap?.minutes || 90)
+  const wish = (wishes || []).find(w => fits(w) && !used.has(w.title))
   if (wish) {
     return {
       title: wish.title,
@@ -90,15 +104,46 @@ export function recommendForGap({ gap, wishes = [], rhythmGaps = [], facetCounts
       wishId: wish.id || null,
     }
   }
-  const gapFacet = (rhythmGaps || [])[0]
-  if (gapFacet?.id === 'move') return { title: '重訓 45 分', minutes: 45, landmark: 'gym', bot: 'Wade' }
-  if (gapFacet?.id === 'rest') return { title: '湖畔散步 30 分', minutes: 30, landmark: 'park', bot: '阿樂' }
-  if (gapFacet?.id === 'work') return { title: '整理本業重點 45 分', minutes: 45, landmark: 'lab', bot: '950157' }
-  if (gapFacet?.id === 'family') return { title: '家庭留白 45 分', minutes: 45, landmark: 'home', bot: '小因' }
-  if (gapFacet?.id === 'side') return { title: '看一眼副業進度', minutes: 45, landmark: 'biz', bot: 'Sam' }
+
+  const preferred = []
+  for (const gapFacet of rhythmGaps || []) {
+    preferred.push(...GAP_REC_POOL.filter(item => item.facet === gapFacet.id))
+  }
   const move = (facetCounts || []).find(f => f.id === 'move')
-  if (!move || move.count <= 1) return { title: '重訓 45 分', minutes: 45, landmark: 'gym', bot: 'Wade' }
-  return { title: '英文口說 20 分', minutes: 20, landmark: 'cafe', bot: 'Emma' }
+  if (!move || move.count <= 1) preferred.push(...GAP_REC_POOL.filter(item => item.facet === 'move'))
+  preferred.push(...GAP_REC_POOL)
+
+  const rotated = rotate(preferred, slotIndex)
+  const pick = rotated.find(item => fits(item) && !used.has(item.title))
+    || GAP_REC_POOL.find(item => fits(item) && !used.has(item.title))
+    || rotated.find(fits)
+    || GAP_REC_POOL[slotIndex % GAP_REC_POOL.length]
+  return { title: pick.title, minutes: pick.minutes, landmark: pick.landmark, bot: pick.bot }
+}
+
+export function assignGapRecommendations(gaps, ctx = {}) {
+  const map = {}
+  const used = []
+  ;(gaps || []).forEach((gap, i) => {
+    const rec = recommendForGap({ ...ctx, gap, usedTitles: used, slotIndex: i })
+    map[gap.id] = rec
+    used.push(rec.title)
+  })
+  return map
+}
+
+function rotate(list, slotIndex) {
+  const rows = []
+  const seen = new Set()
+  for (const item of list || []) {
+    const key = item.title
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push(item)
+  }
+  if (!rows.length) return []
+  const start = ((slotIndex % rows.length) + rows.length) % rows.length
+  return [...rows.slice(start), ...rows.slice(0, start)]
 }
 
 function botNameFor(landmark) {

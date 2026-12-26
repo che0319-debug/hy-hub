@@ -128,7 +128,8 @@
   padding:0 14px; font:inherit; background:#fff; color:var(--hc-ink);
 }
 .hc-dialogbar{margin-top:0}
-.hc-timeline-bar{width:100%; padding:8px 12px}
+.hc-timeline-bar{width:100%; padding:8px 12px 10px; overflow:hidden}
+.hc-adv-head{margin-bottom:16px; position:relative; z-index:6; background:var(--hc-card)}
 .hc-timeline-bar .hc-timeline-h{justify-content:space-between; gap:8px; overflow-x:auto; margin:4px 0 0; padding:2px 0}
 .hc-timeline-bar .hc-tl-node{flex:1 1 0; min-width:88px}
 .hc-dialogbar{padding:8px 12px}
@@ -216,16 +217,18 @@
 .hc-quick button{display:flex; justify-content:space-between; align-items:center; width:100%; min-height:52px; padding:8px 12px; border:1px solid var(--hc-line); border-radius:14px; background:var(--hc-sand); font:inherit; cursor:pointer; text-align:left}
 .hc-wishpane .hc-card{min-height:calc(100vh - 130px)}
 
-.hc-adv{position:relative; padding:8px 12px 4px; min-height:228px}
-.hc-adv-hours{position:relative; height:16px; margin:8px 18px 0}
+.hc-adv{position:relative; padding:0 12px 8px; min-height:248px}
+.hc-adv-hours{position:relative; height:16px; margin:88px 22px 8px}
 .hc-adv-hours span{position:absolute; transform:translateX(-50%); font-size:10px; color:var(--hc-muted)}
-.hc-adv-track{position:relative; height:8px; margin:78px 18px 72px}
+.hc-adv-track{position:relative; height:8px; margin:0 22px 90px}
 .hc-adv-future,.hc-adv-walked{position:absolute; left:0; top:3px; height:3px; border-radius:999px}
 .hc-adv-future{right:0; background:repeating-linear-gradient(90deg, #E8D7B8 0 8px, transparent 8px 14px)}
 .hc-adv-walked{background:#E0A04A; box-shadow:0 0 8px rgba(224,160,74,.55)}
 .hc-adv-node{position:absolute; transform:translateX(-50%); z-index:2}
-.hc-adv-node.is-high{bottom:28px}
-.hc-adv-node.is-low{top:28px}
+.hc-adv-node.is-start{transform:translateX(0)}
+.hc-adv-node.is-end{transform:translateX(-100%)}
+.hc-adv-node.is-high{bottom:30px}
+.hc-adv-node.is-low{top:16px}
 .hc-adv-quest,.hc-adv-gap{border:0; background:transparent; padding:0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; font:inherit; color:var(--hc-ink)}
 .hc-adv-badge{
   width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center;
@@ -238,9 +241,10 @@
 .hc-adv-scroll{display:flex; flex-direction:column; align-items:center; max-width:92px; text-align:center}
 .hc-adv-scroll i{font-style:normal; font-size:10px; background:#F8E7B8; color:#8A5A20; border-radius:999px; padding:0 6px}
 .hc-adv-scroll b,.hc-adv-scroll em{font-size:11px; font-style:normal; font-weight:600; line-height:1.25}
-.hc-adv-now{position:absolute; top:-14px; transform:translateX(-50%); z-index:5; display:flex; flex-direction:column; align-items:center; pointer-events:none}
+.hc-adv-now{position:absolute; top:-14px; transform:translateX(-50%); z-index:5; display:flex; flex-direction:row; align-items:center; gap:4px; pointer-events:none}
+.hc-adv-now.is-end{transform:translateX(-100%); flex-direction:row-reverse}
 .hc-adv-now img{width:36px; height:36px; border-radius:50%; object-fit:cover; background:#FFFDF9; box-shadow:0 0 0 2px #E0A04A}
-.hc-adv-nowbubble{font-size:10px; background:#FFF8EE; border:1px solid #C48A2A; border-radius:999px; padding:1px 6px; white-space:nowrap; margin-bottom:2px}
+.hc-adv-nowbubble{font-size:10px; background:#FFF8EE; border:1px solid #C48A2A; border-radius:999px; padding:1px 6px; white-space:nowrap}
 
 @keyframes hc-fall{to{transform:translateY(420px)}}
 @keyframes hc-pulse{50%{box-shadow:0 0 0 10px rgba(234,179,72,.18), 0 0 22px rgba(234,179,72,.85)}}

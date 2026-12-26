@@ -27,7 +27,7 @@ import { countLifeDomains, highlightEvents, withoutEmptySlots } from '../hy-city
 import {
   clusterKey, clusterOverlaps, loadPrimaryMap, pickPrimaryEvent, savePrimaryChoice,
 } from '../hy-city/conflicts.mjs'
-import { dayTheme, nextSevenHighlights, recommendForGap, weekFacetCounts, weekRhythmGaps } from '../hy-city/weekTheme.mjs'
+import { assignGapRecommendations, dayTheme, nextSevenHighlights, weekFacetCounts, weekRhythmGaps } from '../hy-city/weekTheme.mjs'
 import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiYmd, weekStartMonday, weekdayUtc } from '../hy-city/time.mjs'
 
 const MODES = [
@@ -191,6 +191,10 @@ export default function HyCity() {
   }, [weekEvents, today, horizonPartial])
   const rhythmGaps = useMemo(() => weekRhythmGaps(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const facetCounts = useMemo(() => weekFacetCounts(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
+  const recByGapId = useMemo(() => {
+    const gaps = weekDays.flatMap(day => findExploreGaps(dayRows(day), day).filter(g => !skippedGaps.includes(g.id)))
+    return assignGapRecommendations(gaps, { wishes, rhythmGaps, facetCounts })
+  }, [weekEvents, drafts, wishes, rhythmGaps, facetCounts, skippedGaps, today])
   const wishPin = wishFocus ? landmarkById(wishFocus.landmark).id : null
 
   function refreshLocal() {
@@ -299,7 +303,7 @@ export default function HyCity() {
 
       {mode === 'day' && (
         <section className="hc-card hc-timeline-bar">
-          <div className="hy-card-head"><h2 className="hc-title">今日冒險路線</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
+          <div className="hy-card-head hc-adv-head"><h2 className="hc-title">今日冒險路線</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
           <AdventureTimeline
             events={dayEvents}
             gaps={gaps.filter(g => !skippedGaps.includes(g.id))}
@@ -438,8 +442,7 @@ export default function HyCity() {
                   weekEvents={weekEvents}
                   drafts={drafts}
                   wishes={wishes}
-                  rhythmGaps={rhythmGaps}
-                  facetCounts={facetCounts}
+                  recByGapId={recByGapId}
                   skippedGaps={skippedGaps}
                   primaryMap={primaryMap}
                   openConflict={openConflict}
@@ -545,7 +548,7 @@ function DialogBar({
 }
 
 function CalendarRow({
-  hour, days, weekEvents, drafts, wishes, rhythmGaps, facetCounts, skippedGaps, primaryMap,
+  hour, days, weekEvents, drafts, recByGapId, skippedGaps, primaryMap,
   openConflict, openRec, onToggleConflict, onPickPrimary, onOpenRec, onAgreeRec, onSkipRec, onDropWish,
 }) {
   return (
@@ -564,7 +567,7 @@ function CalendarRow({
           const s = hmToMin(g.start)
           return s != null && s >= hour * 60 && s < (hour + 1) * 60
         })
-        const rec = gap ? recommendForGap({ gap, wishes, rhythmGaps, facetCounts }) : null
+        const rec = gap ? recByGapId?.[gap.id] : null
         return (
           <div
             key={day + hour}

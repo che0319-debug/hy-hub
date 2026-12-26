@@ -21,8 +21,8 @@ import { weekLifeBars, weekHighlight, countLifeDomains } from '../src/hy-city/pr
 import { isEmptySlotEvent, isDailyRoutineEvent, withoutEmptySlots, highlightEvents } from '../src/hy-city/filters.mjs'
 import { findExploreGaps } from '../src/hy-city/gaps.mjs'
 import { clusterOverlaps, pickPrimaryEvent } from '../src/hy-city/conflicts.mjs'
-import { dayTheme, nextSevenHighlights, recommendForGap, weekRhythmGaps } from '../src/hy-city/weekTheme.mjs'
-import { layoutAdventureNodes, lanesOverlap, timelinePct, walkedPct, TL_HOURS } from '../src/hy-city/timeline.mjs'
+import { assignGapRecommendations, dayTheme, nextSevenHighlights, recommendForGap, weekRhythmGaps } from '../src/hy-city/weekTheme.mjs'
+import { layoutAdventureNodes, lanesOverlap, nodeAnchor, timelinePct, walkedPct, TL_HOURS } from '../src/hy-city/timeline.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -322,8 +322,19 @@ test('空檔推薦卡依缺口與許願產生，探索空檔 >= 1.5 小時', () 
     wishes: [],
     rhythmGaps: weekRhythmGaps([{ title: 'ITRI 站會', calendar: 'work', landmark: 'lab' }]),
   })
-  assert.match(rec.title, /重訓|英文|散步|本業|家庭|副業/)
+  assert.match(rec.title, /重訓|英文|散步|本業|家庭|副業|保養|採買/)
   assert.ok(rec.bot)
+  const assigned = assignGapRecommendations([
+    { id: 'g1', minutes: 120 },
+    { id: 'g2', minutes: 120 },
+    { id: 'g3', minutes: 90 },
+    { id: 'g4', minutes: 150 },
+  ], { wishes: [], rhythmGaps: weekRhythmGaps([{ title: 'ITRI 站會', calendar: 'work', landmark: 'lab' }]) })
+  const recs = Object.values(assigned)
+  const titles = recs.map(r => r.title)
+  const bots = recs.map(r => r.bot)
+  assert.equal(new Set(titles).size, titles.length)
+  assert.ok(new Set(bots).size >= 3)
 })
 
 test('RPG 時間軸 06:00–24:00 等距，相近事件錯層且不重疊', () => {
@@ -331,6 +342,9 @@ test('RPG 時間軸 06:00–24:00 等距，相近事件錯層且不重疊', () =
   assert.equal(TL_HOURS[TL_HOURS.length - 1], 24)
   assert.equal(timelinePct('06:00'), 0)
   assert.equal(timelinePct('24:00'), 100)
+  assert.equal(nodeAnchor(96), 'end')
+  assert.equal(nodeAnchor(4), 'start')
+  assert.equal(nodeAnchor(50), 'center')
   assert.equal(Math.round(timelinePct('15:00')), 50)
   assert.ok(walkedPct('15:00') > 40 && walkedPct('15:00') < 60)
   const nodes = layoutAdventureNodes([

@@ -1,5 +1,5 @@
 import { landmarkById } from './landmarks.mjs'
-import { TL_HOURS, layoutAdventureNodes, timelinePct, walkedPct } from './timeline.mjs'
+import { TL_HOURS, layoutAdventureNodes, nodeAnchor, timelinePct, walkedPct } from './timeline.mjs'
 
 const HY_SRC = `${import.meta.env.BASE_URL}avatars/hy.png`
 
@@ -14,13 +14,18 @@ export default function AdventureTimeline({
 
   return (
     <div className="hc-adv" role="img" aria-label="今日冒險路線 06:00 到 24:00">
+      <div className="hc-adv-hours" aria-hidden="true">
+        {TL_HOURS.map(h => (
+          <span key={h} style={{ left: `${timelinePct(h * 60)}%` }}>{String(h).padStart(2, '0')}</span>
+        ))}
+      </div>
       <div className="hc-adv-track">
         <i className="hc-adv-future" />
         <i className="hc-adv-walked" style={{ width: `${nowPct}%` }} />
         {nodes.map(node => (
           <div
             key={node.id}
-            className={'hc-adv-node' + (node.lane ? ' is-low' : ' is-high') + (node.type === 'gap' ? ' is-gap' : '')}
+            className={'hc-adv-node is-' + nodeAnchor(node.pct) + (node.lane ? ' is-low' : ' is-high') + (node.type === 'gap' ? ' is-gap' : '')}
             style={{ left: `${node.pct}%` }}
           >
             {node.type === 'gap' ? (
@@ -41,16 +46,11 @@ export default function AdventureTimeline({
           </div>
         ))}
         {showNow && (
-          <div className="hc-adv-now" style={{ left: `${nowPct}%` }}>
+          <div className={'hc-adv-now is-' + nodeAnchor(nowPct)} style={{ left: `${nowPct}%` }}>
             <span className="hc-adv-nowbubble">{bubble}</span>
             <img src={HY_SRC} alt="HY 現在位置" width="36" height="36" />
           </div>
         )}
-      </div>
-      <div className="hc-adv-hours" aria-hidden="true">
-        {TL_HOURS.map(h => (
-          <span key={h} style={{ left: `${timelinePct(h * 60)}%` }}>{String(h).padStart(2, '0')}</span>
-        ))}
       </div>
     </div>
   )
