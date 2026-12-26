@@ -55,6 +55,37 @@ export function dayHasConflict(events) {
   return clusterOverlaps(real).some(c => (c.events || []).length > 1)
 }
 
+export const ALL_DAY_HOUR_MIN = 16 * 60
+
+export function isAllDayLike(row) {
+  if (!row) return false
+  if (row.allDay || row.all_day) return true
+  const dur = Number(row.durationMin)
+  if (dur >= ALL_DAY_HOUR_MIN) return true
+  const span = eventSpan(row)
+  return !!(span && span.end - span.start >= ALL_DAY_HOUR_MIN)
+}
+
+function timedSpan(row) {
+  if (isAllDayLike(row)) return null
+  const span = eventSpan(row)
+  if (!span) return null
+  const dur = Math.min(span.end - span.start, ALL_DAY_HOUR_MIN - 1)
+  if (dur <= 0) return null
+  return { start: span.start, end: span.start + dur }
+}
+
+function mergeMinutes(spans) {
+  const list = [...spans].sort((a, b) => a.start - b.start)
+  const merged = []
+  for (const span of list) {
+    const last = merged[merged.length - 1]
+    if (last && span.start <= last.end) last.end = Math.max(last.end, span.end)
+    else merged.push({ ...span })
+  }
+  return merged.reduce((n, s) => n + (s.end - s.start), 0)
+}
+
 export function domainHours(events = [], drafts = [], { dates = null } = {}) {
   const dateSet = dates ? new Set(dates) : null
   const inRange = row => !dateSet || dateSet.has(row.date)
@@ -62,11 +93,26 @@ export function domainHours(events = [], drafts = [], { dates = null } = {}) {
   const extra = (Array.isArray(drafts) ? drafts : [])
     .filter(d => (d.status === 'draft' || d.status === 'done' || d.status === 'confirmed' || !d.status) && inRange(d) && !isEmptySlotEvent(d))
   const counts = { personal: 0, family: 0, work: 0, side: 0 }
-  const minutes = { personal: 0, family: 0, work: 0, side: 0 }
+  const spansByKey = { personal: {}, family: {}, work: {}, side: {} }
   for (const row of [...rows, ...extra]) {
     const id = lifeDomainOf(row)
     counts[id] += 1
-    minutes[id] += Number(row.durationMin) || 60
+    const span = timedSpan(row)
+    if (!span) continue
+    const day = row.date || '_'
+    if (!spansByKey[id][day]) spansByKey[id][day] = []
+    spansByKey[id][day].push(span)
+  }
+  const minutes = { personal: 0, family: 0, work: 0, side: 0 }
+  for (const id of Object.keys(minutes)) {
+    minutes[id] = Object.values(spansByKey[id]).reduce((n, spans) => n + mergeMinutes(spans), 0)
+  }
+  const dayCount = dateSet ? dateSet.size : 7
+  const capMin = Math.max(60, dayCount * ((hmToMin(RHYTHM_END) ?? 0) - (hmToMin(RHYTHM_START) ?? 0)))
+  const totalMin = Object.values(minutes).reduce((n, v) => n + v, 0)
+  if (totalMin > capMin && totalMin > 0) {
+    const scale = capMin / totalMin
+    for (const id of Object.keys(minutes)) minutes[id] = Math.round(minutes[id] * scale)
   }
   const maxMin = Math.max(1, ...Object.values(minutes))
   return LIFE_DOMAINS.map(d => ({
@@ -75,6 +121,7 @@ export function domainHours(events = [], drafts = [], { dates = null } = {}) {
     minutes: minutes[d.id],
     hours: round1(minutes[d.id] / 60),
     pct: Math.round((minutes[d.id] / maxMin) * 100),
+    allDayCount: [...rows, ...extra].filter(row => lifeDomainOf(row) === d.id && isAllDayLike(row)).length,
   }))
 }
 

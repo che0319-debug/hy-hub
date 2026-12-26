@@ -501,8 +501,10 @@ export default function HyCity() {
                   onClick={() => setWeekPickedDay(v => v === day ? null : day)}
                 >
                   <span>週{WEEKDAY[weekdayUtc(day)]}</span>
-                  <b>{theme.title}</b>
-                  {dayHasConflict(rows) && <i className="hc-week-conflict">有衝突</i>}
+                  <span className="hc-week-title">
+                    <b>{theme.title}</b>
+                    {dayHasConflict(rows) && <i className="hc-week-conflict">有衝突</i>}
+                  </span>
                   {theme.items.length ? theme.items.map(line => <small key={line}>{line}</small>) : <small>{theme.blank}</small>}
                   <small>忙碌 {formatHours(rhythm.busyH)}h / 自由 {formatHours(rhythm.freeH)}h</small>
                   <span className="hc-week-bar" aria-hidden="true"><b style={{ width: `${busyPct}%` }} /><span style={{ width: `${100 - busyPct}%` }} /></span>
@@ -705,10 +707,10 @@ export default function HyCity() {
                   <p>{selectedDetail.reason}</p>
                   {recStatus(recState, selectedDetail.id) === 'agreed' && <p className="hy-note">已同意，排進本機確認行程。</p>}
                   {recState[selectedDetail.id]?.suggestion && <p className="hy-note">已記下你的建議：{recState[selectedDetail.id].suggestion}</p>}
-                  {recStatus(recState, selectedDetail.id) !== 'agreed' && selectedGap && selectedRec && (
-                    <div className="hc-actions">
-                      <button type="button" className="hc-btn is-primary" onClick={() => agreeRec(selectedGap.date, selectedGap, selectedRec)}>同意</button>
-                      <button type="button" className="hc-btn" onClick={() => skipGap(selectedGap)}>取消</button>
+                  {recStatus(recState, selectedDetail.id) !== 'agreed' && (
+                    <div className="hc-actions hc-rec-cta">
+                      <button type="button" className="hc-btn is-primary" onClick={() => selectedGap && selectedRec && agreeRec(selectedGap.date, selectedGap, selectedRec)}>同意</button>
+                      <button type="button" className="hc-btn" onClick={() => selectedGap && skipGap(selectedGap)}>取消</button>
                       <button type="button" className="hc-btn" onClick={() => setSuggestOpen(v => !v)}>給建議</button>
                     </div>
                   )}
@@ -756,7 +758,7 @@ export default function HyCity() {
                   <div key={d.id} className="hc-domainbar">
                     <span>{d.label}</span>
                     <i><b style={{ width: `${d.pct}%` }} /></i>
-                    <em>{d.count} 件 · {formatHours(d.hours)}h</em>
+                    <em>{d.count} 件 · {formatHours(d.hours)}h{d.allDayCount ? ` · 全天 ${d.allDayCount}` : ''}</em>
                   </div>
                 ))}
               </div>

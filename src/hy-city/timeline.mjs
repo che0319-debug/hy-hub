@@ -64,9 +64,20 @@ export function clusterNearby(events, nearMin = NEAR_MIN) {
   return clusters
 }
 
+export function timedTimelineEvents(events) {
+  return (Array.isArray(events) ? events : []).filter(ev => {
+    if (!ev || ev.allDay || ev.all_day) return false
+    const start = hmToMin(ev.start)
+    if (start == null) return false
+    const dur = Number(ev.durationMin)
+    if (dur >= 16 * 60) return false
+    return start >= TL_START_MIN
+  })
+}
+
 export function layoutAdventureNodes(events, gaps, { nearMin = NEAR_MIN, nightRest = null } = {}) {
   const nodes = []
-  for (const cluster of clusterNearby(events, nearMin)) {
+  for (const cluster of clusterNearby(timedTimelineEvents(events), nearMin)) {
     const primary = cluster.items[0]
     const extra = cluster.items.slice(1)
     const startMin = hmToMin(primary.start) ?? TL_START_MIN

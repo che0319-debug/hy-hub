@@ -46,7 +46,7 @@ export default function AdventureTimeline({
                 <span className="hc-adv-scroll">
                   <i>{node.event.start}</i>
                   <b>{landmarkById(node.event.landmark).short}</b>
-                  <em>{node.event.title}{node.extras?.length ? ` 等 ${node.extras.length + 1} 件` : ''}</em>
+                  <em>{node.event.title}{node.extras?.length ? ` +${node.extras.length}` : ''}</em>
                 </span>
               </button>
             )}

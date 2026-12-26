@@ -21,13 +21,13 @@ import { weekLifeBars, weekHighlight, countLifeDomains } from '../src/hy-city/pr
 import { isEmptySlotEvent, isDailyRoutineEvent, withoutEmptySlots, highlightEvents } from '../src/hy-city/filters.mjs'
 import { clusterOverlaps, pickPrimaryEvent } from '../src/hy-city/conflicts.mjs'
 import { assignGapRecommendations, dayTheme, nextSevenHighlights, recommendForGap, weekRhythmGaps } from '../src/hy-city/weekTheme.mjs'
-import { layoutAdventureNodes, lanesOverlap, nodeAnchor, timelinePct, walkedPct, TL_HOURS } from '../src/hy-city/timeline.mjs'
+import { layoutAdventureNodes, lanesOverlap, nodeAnchor, timelinePct, walkedPct, TL_HOURS, timedTimelineEvents } from '../src/hy-city/timeline.mjs'
 import {
   buildRecDetail, loadRecState, markRecAgreed, markRecCancelled, nextPendingId,
   pendingRecIds, saveRecSuggestion,
 } from '../src/hy-city/recReview.mjs'
 import { detectScene, heatEdges, sceneCapsuleText, trailSpots } from '../src/hy-city/scenes.mjs'
-import { dayHasConflict, dayRhythm, isFutureGap, weekBalance, weekRhythmLine } from '../src/hy-city/lifeStats.mjs'
+import { dayHasConflict, dayRhythm, domainHours, isFutureGap, weekBalance, weekRhythmLine } from '../src/hy-city/lifeStats.mjs'
 
 test('角色一致：HY 是主角，Bot 全來自名冊，不另創角色', () => {
   const hero = heroCast()
@@ -469,6 +469,40 @@ test('日週節奏與衝突、未來空檔只用真實時數', () => {
   assert.equal(isFutureGap({ date: '2026-12-27', start: '10:00', end: '12:00' }, '2026-12-26', '12:00'), true)
   assert.equal(isFutureGap({ date: '2026-12-26', start: '10:00', end: '12:00' }, '2026-12-26', '17:45'), false)
   assert.equal(isFutureGap({ date: '2026-12-26', start: '19:00', end: '21:00' }, '2026-12-26', '17:45'), true)
+})
+
+test('四領域時數排除全天與超長事件，總和不超过可排時間', () => {
+  const rows = domainHours([
+    { date: '2026-12-26', start: '09:00', end: '10:00', durationMin: 60, title: '站會', calendar: 'work', landmark: 'lab' },
+    { date: '2026-12-26', start: '00:00', end: '23:59', durationMin: 1439, title: '全天追蹤', calendar: 'work', landmark: 'lab', allDay: true },
+    { date: '2026-12-27', start: '19:00', end: '20:00', durationMin: 60, title: 'skin bar', calendar: 'personal', landmark: 'care' },
+    { date: '2026-12-27', start: '00:00', end: '23:59', durationMin: 1440, title: '跨日提醒', calendar: 'personal', landmark: 'hall' },
+  ], [], { dates: ['2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'] })
+  const work = rows.find(d => d.id === 'work')
+  const personal = rows.find(d => d.id === 'personal')
+  assert.equal(work.count, 2)
+  assert.equal(work.hours, 1)
+  assert.equal(personal.count, 2)
+  assert.equal(personal.hours, 1)
+  const total = rows.reduce((n, d) => n + d.hours, 0)
+  assert.ok(total <= 7 * 16)
+})
+
+test('時間軸排除全天事件，同一小時多筆會合併', () => {
+  const timed = timedTimelineEvents([
+    { id: 'all', start: '00:00', end: '23:59', title: '全天', allDay: true, durationMin: 1439 },
+    { id: 'a', start: '06:00', end: '07:00', title: '記帳' },
+    { id: 'b', start: '06:00', end: '06:30', title: '梳洗/儀態' },
+  ])
+  assert.deepEqual(timed.map(e => e.id), ['a', 'b'])
+  const nodes = layoutAdventureNodes([
+    { id: 'all', start: '00:00', title: '全天', allDay: true, durationMin: 1439 },
+    { id: 'a', start: '06:00', title: '記帳', landmark: 'hall' },
+    { id: 'b', start: '06:00', title: '梳洗/儀態', landmark: 'hall' },
+  ], [])
+  const morning = nodes.filter(n => n.type !== 'gap' && n.type !== 'night')
+  assert.equal(morning.length, 1)
+  assert.equal(morning[0].extras.length, 1)
 })
 
 test('路由與導覽有獨立 HY City，且不改 life-island 路徑', () => {
