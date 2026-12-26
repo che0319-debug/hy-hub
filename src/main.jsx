@@ -18,6 +18,7 @@ import More from './pages/More'
 import Obsidian from './pages/Obsidian'
 import AuthGate from './components/AuthGate'
 const LifeIsland = lazy(() => import('./pages/LifeIsland'))
+const HyCity = lazy(() => import('./pages/HyCity'))
 
 function LegacyAIWorkRedirect() {
   const location = useLocation()
@@ -63,6 +64,7 @@ function AppRoutes() {
         <Route path="expert-team" element={<ExpertTeamRedirect />} />
         <Route path="settings" element={<Settings />} />
         <Route path="life-island" element={<Suspense fallback={<p className="hy-lede">載入 HY Life 島…</p>}><LifeIsland /></Suspense>} />
+        <Route path="hy-city" element={<Suspense fallback={<p className="hy-lede">載入 HY City…</p>}><HyCity /></Suspense>} />
         <Route path="obsidian" element={<Obsidian />} />
       </Route>
     </Routes>

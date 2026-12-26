@@ -21,7 +21,7 @@ export default function App() {
   }
   const location = useLocation()
   const pilotRoute = location.pathname.startsWith('/ai-work') || location.pathname.startsWith('/bot-office')
-  const worldRoute = location.pathname.startsWith('/life-island')   // 桌面版一律不顯示頂欄（站名與手機版入口在側欄）；世界頁內容再貼齊最上緣
+  const worldRoute = location.pathname.startsWith('/life-island') || location.pathname.startsWith('/hy-city')   // 桌面版一律不顯示頂欄（站名與手機版入口在側欄）；世界頁內容再貼齊最上緣
 
   useEffect(() => {
     if (location.pathname === '/goals') return

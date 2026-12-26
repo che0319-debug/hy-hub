@@ -9,6 +9,7 @@ import './shell.css'
 const groups = [
   { label: '今天', items: [
     { to: '/life-island', label: 'HY Life 島', icon: Map },
+    { to: '/hy-city',    label: 'HY City',  icon: Map },
     { to: '/home',       label: '首頁',     icon: Home },
   ] },
   { label: '專案', items: [

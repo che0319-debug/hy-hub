@@ -1,6 +1,6 @@
-// 手機版底部導覽（<768px）：Life 島｜Bot Office（含待你處理數字）｜更多。桌面版不顯示，沿用左側欄。Inbox 已併進 Bot Office。
+// 手機版底部導覽（<768px）：Life 島｜HY City｜Bot Office（含待你處理數字）｜更多。桌面版不顯示，沿用左側欄。Inbox 已併進 Bot Office。
 import { NavLink, useLocation } from 'react-router-dom'
-import { Map, ClipboardList, Menu } from 'lucide-react'
+import { Map, ClipboardList, Menu, Building2 } from 'lucide-react'
 import { useInbox } from '../inbox/InboxContext'
 import './bottom-nav.css'
 
@@ -13,6 +13,7 @@ export default function BottomNav() {
   const moreActive = MORE_PATHS.some(p => pathname.startsWith(p))
   const items = [
     { to: '/life-island', label: 'Life 島', Icon: Map },
+    { to: '/hy-city', label: 'HY City', Icon: Building2 },
     { to: '/bot-office', label: 'Bot Office', Icon: ClipboardList, badge: pending },
   ]
   return (
