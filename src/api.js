@@ -7,8 +7,10 @@ import {
   fetchDailyBriefApi,
   fetchDailyMapUrl as fetchDailyMapUrlApi,
   fetchLifeLogApi,
+  fetchQuotaStatusApi,
   fetchRecommendationsApi,
   fetchWeekScheduleApi,
+  fetchWeekSummaryApi,
   fetchWeeklyMapUrl as fetchWeeklyMapUrlApi,
   fetchWishlistApi,
   patchWishlistApi,
@@ -343,6 +345,14 @@ function cityCtx() {
 
 export async function fetchWeekSchedule(opts = {}) {
   return fetchWeekScheduleApi(opts, cityCtx())
+}
+
+export async function fetchQuotaStatus() {
+  return fetchQuotaStatusApi(cityCtx())
+}
+
+export async function fetchWeekSummary(opts = {}) {
+  return fetchWeekSummaryApi(opts, cityCtx())
 }
 
 export async function fetchLifeLog(opts = {}) {
