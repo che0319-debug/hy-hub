@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BookOpen, CalendarDays, Camera, ChevronLeft, ChevronRight, Compass, MapPin, MessageCircle, Mic, Pencil, RefreshCw, ScrollText, Sparkles, Sun, X } from 'lucide-react'
 import '../hy-city/hy-city.css'
@@ -41,7 +41,7 @@ import { cacheShortAnswer } from '../hy-city/miniChat.mjs'
 import { blobToBase64, audioFilename, pickRecorderMime, canRecordAudio } from '../hy-city/lifeMedia.mjs'
 import {
   GEO_CITIES, geoForCity, geoOfRecord, encodeLocatedNote, noteWithoutGeo, collectPlaces,
-  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, timelinePercent, layoutTimelineLabels,
+  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, TODAY_RAIL_START, TODAY_RAIL_INSET, timelineRailWidth, timelineInitialScroll, timelinePercent, layoutTimelineLabels,
 } from '../hy-city/gameRules.mjs'
 
 const apiBase = import.meta.env.VITE_API_BASE || ''
@@ -93,31 +93,82 @@ function XpBar({label,bar,icon,missing}) {
   return <div className="hc5-xp"><span>{icon} {label}</span><b>{missing?'—':bar.value}<small>{missing?'':' / '+bar.weekly_cap}</small></b><div><i style={{width:(missing?0:bar.progress_pct)+'%'}}/></div></div>
 }
 function Timeline({nodes,knownLocation,ready,onGap,onEvent}) {
-  const railRef=useRef(null)
-  const [width,setWidth]=useState(600)
-  useEffect(()=>{
-    const el=railRef.current
+  const viewportRef=useRef(null)
+  const initialMinute=useRef(nodes.find(n=>n.kind==='now')?.minute??TODAY_RAIL_START)
+  const dragRef=useRef(null)
+  const suppressClick=useRef(false)
+  const [width,setWidth]=useState(340)
+  useLayoutEffect(()=>{
+    const el=viewportRef.current
     if(!el)return
-    const measure=()=>setWidth(Math.max(1,el.clientWidth))
+    let previousWidth=0
+    const measure=()=>{
+      const nextWidth=el.clientWidth
+      if(!nextWidth||nextWidth===previousWidth)return
+      const left=previousWidth
+        ? (el.scrollLeft-TODAY_RAIL_INSET)*nextWidth/previousWidth+TODAY_RAIL_INSET
+        : timelineInitialScroll(initialMinute.current,nextWidth)
+      setWidth(nextWidth)
+      // 不在每分鐘或重新抓取行程時重置使用者滑動的位置。
+      el.scrollLeft=Math.max(0,left)
+      previousWidth=nextWidth
+    }
     measure()
     const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null
     observer?.observe(el)
     window.addEventListener('resize',measure)
     return()=>{observer?.disconnect();window.removeEventListener('resize',measure)}
   },[])
-  const layout=layoutTimelineLabels(nodes,width)
-  const tickLabels=width<440?TODAY_RAIL_TICKS.filter((_,i)=>i%2===0):TODAY_RAIL_TICKS
+  const layout=layoutTimelineLabels(nodes,timelineRailWidth(width),width)
   const gapNode=layout.nodes.find(n=>n.kind==='free')
   const nodeTitle=n=>n.gap?n.gap.start+'–'+n.gap.end+' Free':n.kind==='now'?n.time+' 現在'+(n.outside?'（時段外）':'')+(n.event?'・'+n.event.title:''):n.time+' '+n.label
+  function startDrag(e){
+    suppressClick.current=false
+    if(e.pointerType!=='mouse'||e.button!==0)return
+    dragRef.current={id:e.pointerId,x:e.clientX,left:e.currentTarget.scrollLeft,moved:false}
+  }
+  function moveDrag(e){
+    const drag=dragRef.current
+    if(!drag||drag.id!==e.pointerId)return
+    const dx=e.clientX-drag.x
+    if(!drag.moved&&Math.abs(dx)<5)return
+    if(!drag.moved){
+      drag.moved=true
+      suppressClick.current=true
+      e.currentTarget.setPointerCapture(e.pointerId)
+      e.currentTarget.classList.add('is-dragging')
+    }
+    e.preventDefault()
+    e.currentTarget.scrollLeft=drag.left-dx
+  }
+  function stopDrag(e){
+    if(dragRef.current?.id!==e.pointerId)return
+    dragRef.current=null
+    e.currentTarget.classList.remove('is-dragging')
+  }
+  function keyboardScroll(e){
+    if(e.target!==e.currentTarget)return
+    const el=e.currentTarget
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      e.preventDefault();el.scrollLeft+=(e.key==='ArrowLeft'?-1:1)*el.clientWidth/4
+    }else if(e.key==='Home'||e.key==='End'){
+      e.preventDefault();el.scrollLeft=e.key==='Home'?0:el.scrollWidth
+    }
+  }
   return <section className="hc5-timeline hc5-panel"><div className="hc5-section-head"><h2><Sun size={17}/> 今日時間軸</h2><small>{ready?knownLocation:'行程尚未連線'}</small></div>
-    <div ref={railRef} className="hc5-fixed-rail" style={{height:48+layout.lanes*32}} aria-label="今日 07:00–23:00 時間軸">
-      <div className="hc5-fixed-line" aria-hidden="true"/>
-      {tickLabels.map(t=><span key={t} className={'hc5-axis-tick'+(t==='07:00'?' first':t==='23:00'?' last':'')} style={{left:timelinePercent(hmToMin(t))+'%'}}><span>{t}</span><i/></span>)}
-      {gapNode&&<span className="hc5-gap-span" title={nodeTitle(gapNode)} style={{left:timelinePercent(hmToMin(gapNode.gap.start))+'%',width:(timelinePercent(hmToMin(gapNode.gap.end))-timelinePercent(hmToMin(gapNode.gap.start)))+'%'}}/>}
-      {layout.nodes.map(n=><span key={'mark-'+n.id} className={'hc5-fixed-marker '+n.kind} style={{left:n.x+'%'}} title={nodeTitle(n)} aria-hidden="true">{n.kind==='now'?<MapPin size={15}/>:n.kind==='free'?'?':''}</span>)}
-      {layout.nodes.map(n=><button key={'label-'+n.id} className={'hc5-fixed-label '+n.kind} style={{left:n.left,width:n.labelWidth,top:48+n.lane*32}} onClick={()=>n.gap?onGap(n.gap):n.event?onEvent(n.event):null} disabled={!n.gap&&!n.event} title={nodeTitle(n)} aria-label={nodeTitle(n)}>
-        {n.kind!=='free'&&<span>{n.time}{n.outside?' · 時段外':''}</span>}<b>{n.kind==='now'?(n.event?'現在・'+n.label:'現在'):n.label}</b>
-      </button>)}
+    <div ref={viewportRef} className="hc5-rail-scroll" role="region" tabIndex={0} aria-label="今日 07:00–23:00 時間軸，可左右滑動"
+      onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={stopDrag} onLostPointerCapture={stopDrag}
+      onPointerLeave={e=>{if(!dragRef.current?.moved)stopDrag(e)}} onKeyDown={keyboardScroll}
+      onClickCapture={e=>{if(suppressClick.current&&e.detail>0){e.preventDefault();e.stopPropagation();suppressClick.current=false}}}>
+      <div className="hc5-rail-track"><div className="hc5-fixed-rail" style={{height:48+layout.lanes*32}}>
+        <div className="hc5-fixed-line" aria-hidden="true"/>
+        {TODAY_RAIL_TICKS.map(t=><span key={t} className={'hc5-axis-tick'+(t==='07:00'?' first':t==='23:00'?' last':'')} style={{left:timelinePercent(hmToMin(t))+'%'}}><span>{t}</span><i/></span>)}
+        {gapNode&&<span className="hc5-gap-span" title={nodeTitle(gapNode)} style={{left:timelinePercent(hmToMin(gapNode.gap.start))+'%',width:(timelinePercent(hmToMin(gapNode.gap.end))-timelinePercent(hmToMin(gapNode.gap.start)))+'%'}}/>}
+        {layout.nodes.map(n=><span key={'mark-'+n.id} className={'hc5-fixed-marker '+n.kind} style={{left:n.x+'%'}} title={nodeTitle(n)} aria-hidden="true">{n.kind==='now'?<MapPin size={15}/>:n.kind==='free'?'?':''}</span>)}
+        {layout.nodes.map(n=><button key={'label-'+n.id} className={'hc5-fixed-label '+n.kind} style={{left:n.left,width:n.labelWidth,top:48+n.lane*32}} onClick={()=>n.gap?onGap(n.gap):n.event?onEvent(n.event):null} disabled={!n.gap&&!n.event} title={nodeTitle(n)} aria-label={nodeTitle(n)}>
+          {n.kind!=='free'&&<span>{n.time}{n.outside?' · 時段外':''}</span>}<b>{n.kind==='now'?(n.event?'現在・'+n.label:'現在'):n.label}</b>
+        </button>)}
+      </div></div>
     </div>
   </section>
 }
