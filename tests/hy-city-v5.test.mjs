@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS } from '../src/hy-city/gameRules.mjs'
+import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS, timelineRailWidth, timelineInitialScroll, TODAY_RAIL_INSET } from '../src/hy-city/gameRules.mjs'
 import {layoutDayBlocks} from '../src/hy-city/weekTimeGrid.mjs'
 
 test('本週已確認城市自動縮放：新竹、新竹台北、跨國，未知地標不冒充足跡',()=>{
@@ -77,4 +77,23 @@ test('本日直接刷新一日資料，不因週期行程共用 iCal UID 被多�
   const page=readFileSync(new URL('../src/pages/HyCity.jsx',import.meta.url),'utf8')
   assert.match(page,/fetchWeekSchedule\(\{start:today,days:1,refresh\}\)/)
   assert.match(page,/loadToday\(true\)/)
+})
+
+test('本日 16 小時連續滑軸，任何畫面寬度皆約四小時；初次靠近現在，首尾不越界',()=>{
+  for(const w of [320,350,1000]){
+    const rail=timelineRailWidth(w)
+    assert.equal(rail,w*4)
+    assert.equal(timelineInitialScroll(420,w),0)
+    assert.equal(timelineInitialScroll(1380,w),rail+TODAY_RAIL_INSET*2-w)
+    const initial=timelineInitialScroll(19*60+13,w)
+    const xNow=TODAY_RAIL_INSET+timelinePercent(19*60+13)/100*rail-initial
+    const gym=TODAY_RAIL_INSET+timelinePercent(21*60)/100*rail-initial
+    assert.ok(xNow>=0&&xNow<w)
+    assert.ok(gym>0&&gym<w)
+  }
+  assert.equal(TODAY_RAIL_TICKS.length,17)
+  const nodes=timelineNodes([{id:'gym',start:'21:00',end:'22:00',title:'（運動）重訓'}],'2026-12-27','19:13',true)
+  const layout=layoutTimelineLabels(nodes,timelineRailWidth(350),350)
+  assert.equal(layout.nodes.length,3)
+  assert.equal(layout.lanes,1,'19:13、Free、21:00 應可同列呈現')
 })
