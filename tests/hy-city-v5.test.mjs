@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS, timelineRailWidth, timelineInitialScroll, TODAY_RAIL_INSET } from '../src/hy-city/gameRules.mjs'
+import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS, timelineRailWidth, timelineInitialScroll, TODAY_RAIL_INSET, todayQuestGroups, questCountLabel } from '../src/hy-city/gameRules.mjs'
 import {layoutDayBlocks} from '../src/hy-city/weekTimeGrid.mjs'
 
 test('本週已確認城市自動縮放：新竹、新竹台北、跨國，未知地標不冒充足跡',()=>{
@@ -96,4 +96,39 @@ test('本日 16 小時連續滑軸，任何畫面寬度皆約四小時；初次�
   const layout=layoutTimelineLabels(nodes,timelineRailWidth(350),350)
   assert.equal(layout.nodes.length,3)
   assert.equal(layout.lanes,1,'19:13、Free、21:00 應可同列呈現')
+})
+
+test('今日主線任務以四個 Bot 看板真實待辦為準，按台北今日切分逾期、今日，不混入未到期或已結案',()=>{
+  const items=[
+    {title:'個人逾期',due:'2026/12/26',_source:'HY'},
+    {title:'本業今日',due:'2026-12-27',_source:'950157'},
+    {title:'家庭今日',due:'2026/12/27',_source:'家庭'},
+    {title:'副業今日',due:'2026-12-27',_source:'Sam'},
+    {title:'較早逾期',due:'2026-12-1',_source:'Sam'},
+    {title:'明天任務',due:'2026-12-28',_source:'HY'},
+    {title:'已完成',due:'2026-12-27',completed:true},
+    {title:'已取消',due:'2026-12-26',execute_status:'cancelled'},
+    {title:'無日期',due:''},
+    {title:'錯誤日期',due:'2026-02-30'}
+  ]
+  const g=todayQuestGroups(items,'2026-12-27')
+  assert.deepEqual(g.overdue.map(t=>t.title),['較早逾期','個人逾期'])
+  assert.deepEqual(g.today.map(t=>t._source),['950157','家庭','Sam'])
+  assert.equal(g.today[1].due,'2026-12-27')
+  assert.equal(questCountLabel(g.overdue.length+g.today.length,'ready'),'5')
+  assert.equal(questCountLabel(0,'ready'),'0')
+  assert.equal(questCountLabel(0,'partial'),'—')
+  assert.equal(questCountLabel(3,'partial'),'≥3')
+  assert.equal(questCountLabel(2,'error'),'—')
+  assert.equal(questCountLabel(0,'loading'),'—')
+})
+test('任務書直接讀取首頁的四 Bot 待辦，開啟回主線，徽章不再使用許願數',()=>{
+  const page=readFileSync(new URL('../src/pages/HyCity.jsx',import.meta.url),'utf8')
+  assert.match(page,/fetchAllMilestones\(\{requireComplete:true\}\)/)
+  assert.match(page,/todayQuestGroups\(mainTasks.rows,today\)/)
+  assert.match(page,/mainQuest.overdue.length\+mainQuest.today.length/)
+  assert.match(page,/onClick=\{openQuestBook\}/)
+  assert.match(page,/setQuestFilter\('today'\);setQuestOpen\(true\);loadMainTasks\(\)/)
+  assert.match(page,/<MainQuestGroup kind="overdue"/)
+  assert.match(page,/<MainQuestGroup kind="today"/)
 })
