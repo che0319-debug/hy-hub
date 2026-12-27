@@ -184,3 +184,25 @@ export function layoutTimelineLabels(nodes,width,viewportWidth=width) {
   })
   return {nodes:placed,lanes:Math.max(1,laneEnds.length)}
 }
+
+// 今日主線任務使用首頁四 Bot 看板的真實待辦，不把許願、行程或未到期任務混入。
+export function todayQuestGroups(milestones,today) {
+  const groups={overdue:[],today:[]}
+  for(const item of milestones||[]){
+    if(!item?.title||item.completed||['done','cancelled'].includes(String(item.execute_status||'').toLowerCase()))continue
+    const m=String(item.due||'').trim().replaceAll('/','-').match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+    if(!m)continue
+    const due=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')
+    const parsed=new Date(due+'T00:00:00Z')
+    if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==due)continue
+    const kind=due<today?'overdue':due===today?'today':null
+    if(kind)groups[kind].push({...item,due})
+  }
+  groups.overdue.sort((a,b)=>a.due.localeCompare(b.due))
+  return groups
+}
+export function questCountLabel(count,status) {
+  if(status==='ready')return String(count)
+  if(status==='partial'&&count>0)return '≥'+count
+  return '—'
+}
