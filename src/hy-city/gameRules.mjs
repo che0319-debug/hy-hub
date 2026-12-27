@@ -41,7 +41,7 @@ export function geoOfRecord(record) {
   const text = String(record?.note || '') + ' ' + String(record?.title || '')
   // Only explicit actual-visit phrasing from stored experiences, not inferred from plans.
   if (/明天|下週|下周|下個月|預計|打算|計畫|計劃|想去|將前往/.test(text)) return null
-  const hit = text.replaceAll('臺','台').match(/(?:到訪|去過|抵達|到達|造訪|身在|位於|在)(新竹|台北|新北|桃園|基隆|苗栗|台中|彰化|南投|雲林|嘉義|台南|高雄|屏東|宜蘭|花蓮|台東|澎湖|金門|馬祖|東京|大阪|京都|首爾|香港|新加坡|曼谷|巴黎|倫敦|紐約|洛杉磯|雪梨)(?:市|縣)?/)
+  const hit = text.replaceAll('臺','台').match(/(?:到訪|去過|去了|抵達|到達|造訪|身在|位於|在)(新竹|台北|新北|桃園|基隆|苗栗|台中|彰化|南投|雲林|嘉義|台南|高雄|屏東|宜蘭|花蓮|台東|澎湖|金門|馬祖|東京|大阪|京都|首爾|香港|新加坡|曼谷|巴黎|倫敦|紐約|洛杉磯|雪梨)(?:市|縣)?/)
   return hit ? geoForCity(hit[1]) : null
 }
 export function noteWithoutGeo(note) { return String(note || '').replace(TAG,'') }
@@ -205,4 +205,45 @@ export function questCountLabel(count,status) {
   if(status==='ready')return String(count)
   if(status==='partial'&&count>0)return '≥'+count
   return '—'
+}
+
+// 本週沒有可定位紀錄時先呈現區域預覽。只有「累積世界」使用無資料全球底圖。
+export const WEEK_REGION_PREVIEW=['新竹','桃園','台北'].map(geoForCity)
+export function atlasViewportPoints(places,all=false,scope=[]){
+  if(!all&&scope.length)return scope
+  if(places.length)return places
+  return all?[]:WEEK_REGION_PREVIEW
+}
+export function weekScopePoints(cities){
+  return [...new Set((Array.isArray(cities)?cities:[]).map(c=>geoForCity(c)?.city).filter(Boolean))].slice(0,20).map(geoForCity)
+}
+export function weekScopeFromSearch(search,weekStart){
+  const query=new URLSearchParams(search)
+  if(query.get('scopeWeek')!==weekStart)return []
+  return weekScopePoints((query.get('scope')||'').split(','))
+}
+export function placesInScope(places,scope){
+  if(!scope.length)return places
+  const keys=new Set(scope.map(p=>p.country+'/'+p.city))
+  return places.filter(p=>keys.has(p.country+'/'+p.city))
+}
+
+// 每日小卡：實際紀錄優先；日曆只能當行程預覽，不能解鎖生活體驗。
+export function weeklyDayHighlights(days,records,byDate,today){
+  return days.map(date=>{
+    const future=date>today
+    const rows=future?[]:(records||[]).filter(r=>r.date===date&&r.title)
+    const state=byDate?.[date]
+    const schedule=state?.rows||[]
+    const ready=state?.ready===true
+    const notable=importantTodayEvents(schedule).filter(e=>!e.allDay&&!e.all_day)
+    const primary=rows[0]||notable[0]||null
+    const busy=ready&&!future?900-freeWindows(schedule,date,{from:480,to:1380,min:1}).reduce((sum,g)=>sum+g.minutes,0):null
+    const scene=primary?.landmark||'home'
+    const title=future?'尚未到來':primary?.title||(ready?'彈性留白':'尚無紀錄')
+    return {date,future,rows,schedule,notable,primary,scene,title,
+      photo:rows.find(r=>r.media_id||r.photo_url)||null,
+      label:future?'':rows.length?rows.length+' 筆生活體驗':primary?'行程重點（未確認完成）':ready?'沒有重要行程':'等待同步',
+      busy,free:busy==null?null:900-busy,ready}
+  })
 }
