@@ -41,7 +41,7 @@ import { cacheShortAnswer } from '../hy-city/miniChat.mjs'
 import { blobToBase64, audioFilename, pickRecorderMime, canRecordAudio } from '../hy-city/lifeMedia.mjs'
 import {
   GEO_CITIES, geoForCity, geoOfRecord, encodeLocatedNote, noteWithoutGeo, collectPlaces,
-  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes,
+  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, timelinePercent, layoutTimelineLabels,
 } from '../hy-city/gameRules.mjs'
 
 const apiBase = import.meta.env.VITE_API_BASE || ''
@@ -93,10 +93,32 @@ function XpBar({label,bar,icon,missing}) {
   return <div className="hc5-xp"><span>{icon} {label}</span><b>{missing?'—':bar.value}<small>{missing?'':' / '+bar.weekly_cap}</small></b><div><i style={{width:(missing?0:bar.progress_pct)+'%'}}/></div></div>
 }
 function Timeline({nodes,knownLocation,ready,onGap,onEvent}) {
+  const railRef=useRef(null)
+  const [width,setWidth]=useState(600)
+  useEffect(()=>{
+    const el=railRef.current
+    if(!el)return
+    const measure=()=>setWidth(Math.max(1,el.clientWidth))
+    measure()
+    const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null
+    observer?.observe(el)
+    window.addEventListener('resize',measure)
+    return()=>{observer?.disconnect();window.removeEventListener('resize',measure)}
+  },[])
+  const layout=layoutTimelineLabels(nodes,width)
+  const tickLabels=width<440?TODAY_RAIL_TICKS.filter((_,i)=>i%2===0):TODAY_RAIL_TICKS
+  const gapNode=layout.nodes.find(n=>n.kind==='free')
+  const nodeTitle=n=>n.gap?n.gap.start+'–'+n.gap.end+' Free':n.kind==='now'?n.time+' 現在'+(n.outside?'（時段外）':'')+(n.event?'・'+n.event.title:''):n.time+' '+n.label
   return <section className="hc5-timeline hc5-panel"><div className="hc5-section-head"><h2><Sun size={17}/> 今日時間軸</h2><small>{ready?knownLocation:'行程尚未連線'}</small></div>
-    <div className="hc5-rail">{nodes.map(n=><button key={n.id} className={'hc5-node '+n.kind} onClick={()=>n.gap?onGap(n.gap):n.event?onEvent(n.event):null} disabled={!n.gap&&!n.event} title={n.event?.title||n.label}>
-      <span>{n.time}</span><i>{n.kind==='now'?<MapPin size={17}/>:n.kind==='free'?'?':''}</i><b>{n.label}</b>
-    </button>)}</div>
+    <div ref={railRef} className="hc5-fixed-rail" style={{height:48+layout.lanes*32}} aria-label="今日 07:00–23:00 時間軸">
+      <div className="hc5-fixed-line" aria-hidden="true"/>
+      {tickLabels.map(t=><span key={t} className={'hc5-axis-tick'+(t==='07:00'?' first':t==='23:00'?' last':'')} style={{left:timelinePercent(hmToMin(t))+'%'}}><span>{t}</span><i/></span>)}
+      {gapNode&&<span className="hc5-gap-span" title={nodeTitle(gapNode)} style={{left:timelinePercent(hmToMin(gapNode.gap.start))+'%',width:(timelinePercent(hmToMin(gapNode.gap.end))-timelinePercent(hmToMin(gapNode.gap.start)))+'%'}}/>}
+      {layout.nodes.map(n=><span key={'mark-'+n.id} className={'hc5-fixed-marker '+n.kind} style={{left:n.x+'%'}} title={nodeTitle(n)} aria-hidden="true">{n.kind==='now'?<MapPin size={15}/>:n.kind==='free'?'?':''}</span>)}
+      {layout.nodes.map(n=><button key={'label-'+n.id} className={'hc5-fixed-label '+n.kind} style={{left:n.left,width:n.labelWidth,top:48+n.lane*32}} onClick={()=>n.gap?onGap(n.gap):n.event?onEvent(n.event):null} disabled={!n.gap&&!n.event} title={nodeTitle(n)} aria-label={nodeTitle(n)}>
+        {n.kind!=='free'&&<span>{n.time}{n.outside?' · 時段外':''}</span>}<b>{n.kind==='now'?(n.event?'現在・'+n.label:'現在'):n.label}</b>
+      </button>)}
+    </div>
   </section>
 }
 function RecordForm({date,today,weekStart,initialKind,onSave,onClose}) {
@@ -193,8 +215,8 @@ export default function HyCity() {
   const openTasks=wishes.filter(w=>!w.completed&&w.status!=='done'),doneToday=wishes.filter(w=>(w.completed||w.status==='done')&&completedDate(w)===today)
   const todayNpc=npc||npcStage.npcs[0]||null
 
-  async function loadWeek(refresh=false){
-    try{const payload=await fetchWeekSchedule({start:weekStart,days:14,refresh});const rows=normalizeWeekPayload(payload);if(!rows)throw Error('行程尚未連線');setEvents(rows);setCovered(payload.week_end||'');setScheduleReady(completeSchedule(payload));return rows}
+  async function loadToday(refresh=true){
+    try{const payload=await fetchWeekSchedule({start:today,days:1,refresh});const rows=normalizeWeekPayload(payload);if(!rows)throw Error('行程尚未連線');setEvents(rows);setCovered(payload.week_end||'');setScheduleReady(completeSchedule(payload));return rows}
     catch(e){setScheduleReady(false);throw e}
   }
   async function loadLifeLogs(){
@@ -211,7 +233,7 @@ export default function HyCity() {
   async function refreshAll(refresh=false){
     setLoading(true)
     await Promise.allSettled([
-      loadWeek(refresh),loadLifeLogs(),loadWishes(),loadRpg(),
+      loadToday(true),loadLifeLogs(),loadWishes(),loadRpg(),
       fetchNpcStage({date:today}).then(p=>setNpcStage(normalizeNpcStage(p,today))),
       fetchIslandActivity().then(p=>setActivity(cityActivityFromPayload(p))),
       fetchQuotaStatus().then(setQuota),
@@ -283,7 +305,7 @@ export default function HyCity() {
       if(!completeSchedule(freshPayload)||!fresh||!canBook(eventsOn(fresh,approve.date),approve,taipeiYmd(),taipeiHm()))throw Error('此時段已變更或有重疊，請重新選擇空檔。')
       const result=await postCalendarApprove(approveRequestBody(approve));setApproveSuccess(result)
       if(approve.wishId){try{await patchWishlist(approve.wishId,{status:"scheduled"});await loadWishes()}catch{setStatus("主曆已寫入，任務狀態尚未同步。")}}
-      loadWeek(true).catch(()=>{})
+      loadToday(true).catch(()=>{})
       if(mode==='calendar'){const p=await fetchWeekSchedule({start:calStart,days:7,refresh:true}).catch(()=>null);const rows=normalizeWeekPayload(p);if(rows){setCalEvents(rows);setCalReady(completeSchedule(p)&&p.week_end>=addDays(calStart,6))}}
     }catch(e){setApproveError(errText(e))}
     finally{approveLock.current=false;setApproveBusy(false)}
@@ -338,7 +360,7 @@ export default function HyCity() {
       <WeekTimeGrid days={calendarDays} rowsOnDate={calRows} today={today} onPickDay={setPickedDay} ready={calReady}/>
     </section>}
     {questOpen&&<Modal title="今日任務書" wide onClose={()=>setQuestOpen(false)}><div className="hc5-quest-summary"><ScrollText size={26}/><div><b>{doneToday.length} 項今日完成</b><small>{openTasks.length} 項待完成{wishOffline?'・本機資料':''}</small></div></div><div className="hc5-quest-tabs">{[['today','今日任務'],['all','許願／支線'],['done','已完成']].map(([key,label])=><button className={key===questFilter?'active':''} onClick={()=>setQuestFilter(key)} key={key}>{label}</button>)}</div>
-      {questFilter==='today'&&<div className="hc5-quest-events">{highlightEvents(todayEvents).map(e=><div key={e.id}><CalendarDays size={18}/><span>{e.start||'全天'}</span><b>{e.title}</b></div>)}</div>}
+      {questFilter==='today'&&<div className="hc5-quest-events">{importantTodayEvents(todayEvents).map(e=><div key={e.id}><CalendarDays size={18}/><span>{e.start||'全天'}</span><b>{e.title}</b></div>)}</div>}
       <div className="hc5-task-list">{(questFilter==='done'?wishes.filter(w=>w.completed||w.status==='done'):questFilter==='all'?openTasks:[...openTasks,...doneToday]).map(w=><article key={w.id}><label><input type="checkbox" checked={!!w.completed||w.status==='done'} disabled={!!questBusy} onChange={e=>toggleQuest(w,e.target.checked)}/><span><b>{w.title}</b><small>{w.remote?'已同步':'本機'} · {w.minutes||45} 分鐘</small></span></label><button className="hc5-text-button" disabled={!!questBusy} onClick={()=>removeTask(w)}>移除</button></article>)}</div>
       {status&&<p role="status">{status}</p>}<form className="hc5-wish" onSubmit={e=>{e.preventDefault();persistWish()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="新增任務／許願" maxLength={80}/><button className="hc5-btn primary" disabled={wishBusy||!input.trim()}>新增</button></form>
     </Modal>}

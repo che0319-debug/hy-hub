@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes } from '../src/hy-city/gameRules.mjs'
+import { readFileSync } from 'node:fs'
+import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS } from '../src/hy-city/gameRules.mjs'
 import {layoutDayBlocks} from '../src/hy-city/weekTimeGrid.mjs'
 
 test('本週已確認城市自動縮放：新竹、新竹台北、跨國，未知地標不冒充足跡',()=>{
@@ -35,4 +36,45 @@ test('七日時間格精準裁切 08–23，超出時段不產生假區塊',()=>
   const rows=layoutDayBlocks([{id:'early',start:'06:00',end:'07:00'},{id:'clip',start:'22:45',end:'23:30'},{id:'late',start:'23:15',end:'23:45'}])
   assert.deepEqual(rows.map(x=>x.id),['clip'])
   assert.ok(parseFloat(rows[0].style.top)+parseFloat(rows[0].style.height)<=100.000001)
+})
+
+test('本日固定 07:00–23:00；晚間重訓仍顯示，不因離現在遠或例行分類被裁掉',()=>{
+  const rows=[
+    {id:'early',start:'06:00',end:'06:45',title:'早起'},
+    {id:'a',start:'07:30',end:'08:30',title:'工作'},
+    {id:'b',start:'09:00',end:'10:00',title:'會議'},
+    {id:'c',start:'11:00',end:'12:00',title:'午餐'},
+    {id:'d',start:'13:00',end:'14:00',title:'健身工廠檢測'},
+    {id:'routine',start:'14:00',end:'15:00',title:'記帳'},
+    {id:'gym',start:'20:00',end:'21:00',title:'個人休閒／重訓',landmark:'gym'},
+    {id:'late',start:'23:30',end:'23:59',title:'深夜'}
+  ]
+  const nodes=timelineNodes(rows,'2026-12-27','18:47',true)
+  assert.deepEqual(nodes.filter(n=>n.kind==='event').map(n=>n.id),['a','b','c','d','gym'])
+  assert.ok(importantTodayEvents(rows).some(e=>e.id==='gym'))
+  assert.equal(timelinePercent(420),0);assert.equal(timelinePercent(1380),100)
+  assert.equal(timelinePercent(900),50);assert.deepEqual([TODAY_RAIL_TICKS[0],TODAY_RAIL_TICKS.at(-1)],['07:00','23:00'])
+  assert.ok(!nodes.some(n=>n.gap&&n.gap.start<='20:00'&&n.gap.end>'20:00'))
+  const crowded=timelineNodes([{id:'g1',title:'重訓',start:'20:00',end:'21:00'},{id:'g2',title:'晚餐',start:'20:05',end:'20:30'}],'2026-12-27','20:00',false)
+  const layout=layoutTimelineLabels(crowded,330)
+  assert.equal(layout.nodes.length,crowded.length)
+  assert.ok(layout.lanes>=2)
+  assert.ok(layout.nodes.every(n=>n.left>=0&&n.left+n.labelWidth<=330))
+  assert.equal(layout.nodes.find(n=>n.id==='g1').x,layout.nodes.find(n=>n.id==='now').x)
+})
+test('Free 在真實空檔中點，現在保留實際時間，時段外固定於邊界',()=>{
+  const rows=[{id:'gym',start:'20:00',end:'21:00',title:'重訓'}]
+  const nodes=timelineNodes(rows,'2026-12-27','18:00',true)
+  const gap=nodes.find(n=>n.kind==='free')
+  assert.equal(gap.gap.start,'18:00');assert.equal(gap.gap.end,'20:00')
+  assert.equal(gap.minute,19*60)
+  assert.equal(nodes.find(n=>n.kind==='now').minute,18*60)
+  assert.equal(timelineNodes(rows,'2026-12-27','23:20',true).find(n=>n.kind==='now').minute,1380)
+  assert.ok(!timelineNodes(rows,'2026-12-27','23:20',true).some(n=>n.kind==='free'))
+})
+
+test('本日直接刷新一日資料，不因週期行程共用 iCal UID 被多日讀取合併',()=>{
+  const page=readFileSync(new URL('../src/pages/HyCity.jsx',import.meta.url),'utf8')
+  assert.match(page,/fetchWeekSchedule\(\{start:today,days:1,refresh\}\)/)
+  assert.match(page,/loadToday\(true\)/)
 })
