@@ -63,8 +63,9 @@ import WeekBattery from '../hy-city/WeekBattery'
 import { fallbackQuotaStatus, normalizeQuotaStatus } from '../hy-city/quota.mjs'
 import { extractWeekMeta, mergeFootprints, normalizeWeekSummary } from '../hy-city/weekSummary.mjs'
 import { replayDayIndex, replayDurationMs, replayProgressForDay, replayCaption } from '../hy-city/weekReplay.mjs'
-import { weekOverviewDays } from '../hy-city/dayFocus.mjs'
-import { buildVerticalTimeline, weekdayLabel } from '../hy-city/mobileCalendar.mjs'
+import { buildVerticalTimeline } from '../hy-city/mobileCalendar.mjs'
+import WeekTimeGrid from '../hy-city/WeekTimeGrid'
+import { GrowthMetrics, TimeMetrics } from '../hy-city/WeekMetrics'
 
 const MODES = [
   { id: 'day', label: '日景' },
@@ -458,6 +459,10 @@ export default function HyCity() {
     [weekSummary, weekMeta],
   )
   const replayDay = weekDays[replayDayIndex(replay.progress, weekDays.length)] || weekDays[0]
+  useEffect(() => {
+    if (!replay.playing && !replay.paused && replay.progress <= 0) return
+    if (replayDay) setWeekPickedDay(replayDay)
+  }, [replay.playing, replay.paused, replay.progress, replayDay])
   const replayFootprint = weekFootprints.find(row => row.date === replayDay) || null
   const replayLabel = replayCaption({
     day: replayDay,
@@ -466,7 +471,6 @@ export default function HyCity() {
       ? (highlightEvents(weekDayRows[weekDays.indexOf(replayDay)]).filter(e => !e.allDay)[0]?.title || '')
       : '',
   })
-  const calOverview = useMemo(() => weekOverviewDays(weekDays, dayRows), [weekDays, weekEvents, drafts])
   const rhythmGaps = useMemo(() => weekRhythmGaps(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const facetCounts = useMemo(() => weekFacetCounts(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const weekGaps = useMemo(
@@ -866,6 +870,8 @@ export default function HyCity() {
         replayLabel={replayLabel}
         calDayOpen={calDayOpen}
         setCalDayOpen={setCalDayOpen}
+        replayDay={replayDay}
+        onJumpReplayDay={jumpReplayDay}
       />
     )
   }
@@ -938,8 +944,9 @@ export default function HyCity() {
                 <button
                   key={day}
                   type="button"
+                  data-day={day}
                   className={'hc-week-day' + (day === today ? ' is-today' : '') + (weekPickedDay === day ? ' is-picked' : '')}
-                  onClick={() => setWeekPickedDay(v => v === day ? null : day)}
+                  onClick={() => jumpReplayDay(day)}
                 >
                   <span>週{WEEKDAY[weekdayUtc(day)]}</span>
                   <span className="hc-week-title">
@@ -1041,8 +1048,8 @@ export default function HyCity() {
               walking={false}
               onPickLandmark={id => { setSelectedLm(id) }}
             />
-            <p className="hc-replaycap" role="status">{replay.playing || replay.paused || replay.progress > 0 ? replayLabel.line : '按重播，依序看每天足跡。'}</p>
             <div className="hc-replaybar">
+              <p className="hc-replaycap" role="status">{replay.playing || replay.paused || replay.progress > 0 ? replayLabel.line : '按重播，依序看每天足跡。'}</p>
               <button
                 type="button"
                 className="hc-btn is-primary"
@@ -1052,50 +1059,12 @@ export default function HyCity() {
               >
                 {replay.playing && !replay.paused ? '暫停' : (replay.paused ? '繼續' : '▶ 重播本週')}
               </button>
-              {weekDays.map(day => (
-                <button
-                  key={day}
-                  type="button"
-                  className={'hc-btn' + ((weekPickedDay || replayDay) === day ? ' is-primary' : '')}
-                  onClick={() => jumpReplayDay(day)}
-                >
-                  週{WEEKDAY[weekdayUtc(day)]}
-                </button>
-              ))}
             </div>
           </section>
           <div className="hc-panel">
-            <section className="hc-card">
-              <h2 className="hc-title">能力提升</h2>
-              <p className="hc-rhythmline">{weekSummary.capability_growth.summary}</p>
-              <ul className="hc-next7">
-                {(weekSummary.capability_growth.items || []).slice(0, 4).map(item => (
-                  <li key={`${item.date}-${item.title}`}><b>{item.weekday_label} {String(item.date || '').slice(5)}</b><span>{item.title}</span></li>
-                ))}
-              </ul>
-            </section>
-            <section className="hc-card">
-              <h2 className="hc-title">體驗提升</h2>
-              <p className="hc-rhythmline">{weekSummary.experience_growth.summary}</p>
-              <ul className="hc-next7">
-                {(weekSummary.experience_growth.items || []).slice(0, 4).map(item => (
-                  <li key={`${item.date}-${item.title}`}><b>{item.weekday_label} {String(item.date || '').slice(5)}</b><span>{item.title}</span></li>
-                ))}
-              </ul>
-            </section>
-            <section className="hc-card">
-              <h2 className="hc-title">時間分配</h2>
-              <p className="hc-rhythmline">{weekSummary.time_distribution.summary}</p>
-              <div className="hc-domainbars">
-                {(weekSummary.time_distribution.buckets || []).map(bucket => (
-                  <div key={bucket.domain} className="hc-domainbar">
-                    <span>{bucket.label}</span>
-                    <i><b style={{ width: `${Math.max(4, bucket.pct || 0)}%` }} /></i>
-                    <em>{bucket.count} 件 · {bucket.hours}h</em>
-                  </div>
-                ))}
-              </div>
-            </section>
+            <GrowthMetrics title="能力提升" items={weekSummary.capability_growth.items} />
+            <GrowthMetrics title="體驗提升" items={weekSummary.experience_growth.items} />
+            <TimeMetrics buckets={weekSummary.time_distribution.buckets} />
             <section className="hc-card">
               <h2 className="hc-title">下週重點</h2>
               {weekSummary.next_week.note && <p className="hy-note">{weekSummary.next_week.note}</p>}
@@ -1133,23 +1102,12 @@ export default function HyCity() {
               ))}
             </div>
             {!calDayOpen && (
-              <div className="hc-weekoverview" aria-label="本週七天全貌">
-                <p className="hc-title" style={{ gridColumn: '1 / -1' }}>本週 7 天全貌</p>
-                {(calRange === 'week' ? calOverview : weekOverviewDays(calDays, dayRows)).map(day => (
-                  <button
-                    key={day.date}
-                    type="button"
-                    className={'hc-weekoverview-day' + (day.date === today ? ' is-today' : '')}
-                    onClick={() => { setPickedDate(day.date); setCalDayOpen(true) }}
-                  >
-                    <b>週{weekdayLabel(day.date)} {day.date.slice(8)}</b>
-                    <span className="hc-m-dots">{day.domains.map(id => <i key={id} data-d={id} />)}</span>
-                    {day.highlights.length
-                      ? day.highlights.map(item => <small key={item.id || item.title}>{item.start} {item.title}</small>)
-                      : <small>這天行程較少</small>}
-                  </button>
-                ))}
-              </div>
+              <WeekTimeGrid
+                days={calDays}
+                rowsOnDate={dayRows}
+                today={today}
+                onPickDay={day => { setPickedDate(day); setCalDayOpen(true) }}
+              />
             )}
             {calDayOpen && (
               <>

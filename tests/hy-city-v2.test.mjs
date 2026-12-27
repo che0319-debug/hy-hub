@@ -9,6 +9,7 @@ import {
   extractWeekMeta, fallbackWeekSummary, mergeFootprints, normalizeWeekSummary,
 } from '../src/hy-city/weekSummary.mjs'
 import { pickDayKeyNodes, weekOverviewDays } from '../src/hy-city/dayFocus.mjs'
+import { eventBlockStyle, layoutDayBlocks, shortEventTitle } from '../src/hy-city/weekTimeGrid.mjs'
 import {
   REPLAY_STEP_MS, replayCaption, replayDayIndex, replayDurationMs, replayProgressForDay,
 } from '../src/hy-city/weekReplay.mjs'
@@ -141,6 +142,19 @@ test('本週重播放慢到每天一步，並標出週幾日期重點', () => {
   assert.equal(caption.line, '週六・12/26・家庭：skin bar')
 })
 
+test('週時間格把 08:00–23:00 事件定位成短標題色塊', () => {
+  assert.equal(shortEventTitle('健身工廠檢測'), '健身工廠')
+  const style = eventBlockStyle({ start: '08:00', end: '09:30' })
+  assert.equal(style.top, '0%')
+  const blocks = layoutDayBlocks([
+    { id: 'a', start: '10:00', end: '11:00', title: '工研院會議', calendar: 'work' },
+    { id: 'b', start: '19:00', end: '20:00', title: 'skin bar', calendar: 'family' },
+  ])
+  assert.equal(blocks.length, 2)
+  assert.equal(blocks[0].title, '工研院會')
+  assert.equal(blocks[1].domain, 'family')
+})
+
 test('畫面拿掉顯示全部 Bot 與本週當日行程，並接上電量與 7 天全貌', () => {
   const map = readFileSync(new URL('../src/hy-city/CityMap.jsx', import.meta.url), 'utf8')
   const mobile = readFileSync(new URL('../src/hy-city/MobileHyCity.jsx', import.meta.url), 'utf8')
@@ -151,14 +165,22 @@ test('畫面拿掉顯示全部 Bot 與本週當日行程，並接上電量與 7 
   assert.equal(map.includes('hc-m-botoggle'), false)
   assert.match(mobile, /今日冒險/)
   assert.match(mobile, /hc-m-keys/)
-  assert.match(mobile, /本週 7 天全貌/)
+  assert.match(mobile, /WeekTimeGrid/)
   assert.match(mobile, /返回 7 天全貌/)
+  assert.equal(mobile.includes('hc-m-replaydays'), false)
+  assert.equal(mobile.includes('capability_growth?.summary'), false)
+  assert.equal(page.includes('capability_growth.summary'), false)
+  assert.match(page, /WeekTimeGrid/)
   assert.match(mobile, /\+ 排入/)
   assert.equal(mobile.includes('本週總評 & 下週重點'), false)
   assert.equal(/formatMdWeek\(weekPicked\)\} 行程/.test(mobile), false)
   assert.match(mobile, /能力提升/)
   assert.match(mobile, /體驗提升/)
-  assert.match(mobile, /時間分配/)
+  assert.match(mobile, /TimeMetrics/)
+  const metrics = readFileSync(new URL('../src/hy-city/WeekMetrics.jsx', import.meta.url), 'utf8')
+  assert.match(metrics, /時間分配/)
+  assert.equal(metrics.includes('這週能力面'), false)
+  assert.equal(metrics.includes('這週體驗面'), false)
   assert.match(mobile, /繼續/)
   assert.match(page, /WeekBattery/)
   assert.match(page, /返回 7 天全貌/)

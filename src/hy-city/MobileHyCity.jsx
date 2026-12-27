@@ -15,10 +15,12 @@ import {
   CITY_TABS, MORE_LINKS, formatMobileDate,
 } from './mobileHome.mjs'
 import { latestOpenWishes, pickBotSaid } from './mobileAdventure.mjs'
-import { pickDayKeyNodes, weekOverviewDays } from './dayFocus.mjs'
+import { pickDayKeyNodes } from './dayFocus.mjs'
 import { replayCaption } from './weekReplay.mjs'
 import { footprintForDay } from './weekSummary.mjs'
 import WeekBattery from './WeekBattery'
+import WeekTimeGrid from './WeekTimeGrid'
+import { GrowthMetrics, TimeMetrics } from './WeekMetrics'
 import {
   CAL_FILTERS, buildVerticalTimeline, eventsAtLandmark,
   filterEventsByDomain, mondayWeekDays, shiftWeek, weekdayLabel,
@@ -45,6 +47,7 @@ export default function MobileHyCity(props) {
     miniChatProps,
     quotaStatus, weekSummary, weekFootprints, replayLabel,
     calDayOpen, setCalDayOpen,
+    replayDay, onJumpReplayDay,
   } = props
 
   const [moreOpen, setMoreOpen] = useState(false)
@@ -69,10 +72,9 @@ export default function MobileHyCity(props) {
     hm,
     isToday: pickedDate === today,
   }), [timelineEvents, hm, pickedDate, today])
-  const calOverview = useMemo(
-    () => weekOverviewDays(weekStrip, day => filterEventsByDomain(rowsOnDate ? rowsOnDate(day) : [], domainFilter)),
-    [weekStrip, rowsOnDate, domainFilter],
-  )
+  const weekFocusDay = (replay.playing || replay.paused || replay.progress > 0)
+    ? (replayDay || weekPicked)
+    : weekPicked
   const briefLines = briefView?.source === 'live' ? (briefView.lines || []) : []
   const botSaid = pickBotSaid({ bubbles: chatBubbles, briefLines, activity, limit: 2 })
   const openWishes = latestOpenWishes(wishes, 2)
@@ -103,10 +105,17 @@ export default function MobileHyCity(props) {
     : null
 
   useEffect(() => {
-    const root = mode === 'week' ? dayStripRef.current : null
-    const node = root?.querySelector?.('[data-today="1"]')
+    if (mode !== 'week') return
+    const root = dayStripRef.current
+    const node = root?.querySelector?.(`[data-day="${weekFocusDay}"]`) || root?.querySelector?.('[data-today="1"]')
     node?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'smooth' })
-  }, [mode, today])
+  }, [mode, today, weekFocusDay])
+
+  useEffect(() => {
+    if (mode !== 'week') return
+    if (!(replay.playing || replay.paused || replay.progress > 0)) return
+    if (replayDay) setWeekPicked(replayDay)
+  }, [mode, replay.playing, replay.paused, replay.progress, replayDay])
 
   useEffect(() => {
     if (mode !== 'calendar') return
@@ -299,11 +308,11 @@ export default function MobileHyCity(props) {
                   key={day}
                   type="button"
                   data-today={day === today ? '1' : '0'}
-                  className={'hc-m-day' + (day === today ? ' is-today' : '') + (weekPicked === day ? ' is-picked' : '')}
+                  data-day={day}
+                  className={'hc-m-day' + (day === today ? ' is-today' : '') + (weekFocusDay === day ? ' is-picked' : '')}
                   onClick={() => {
                     setWeekPicked(day)
-                    const idx = Math.max(0, weekDays.indexOf(day))
-                    setReplay({ playing: false, paused: true, progress: idx / Math.max(1, weekDays.length) })
+                    onJumpReplayDay?.(day)
                   }}
                 >
                   <b>週{weekdayLabel(day)} {day.slice(8)}</b>
@@ -336,15 +345,15 @@ export default function MobileHyCity(props) {
               mobileMap
               onPickLandmark={id => { onPickLandmark(id); setLandmarkOpen(id) }}
             />
-            <p className="hc-replaycap" role="status">
-              {(replay.playing || replay.paused || replay.progress > 0)
-                ? (replayLabel?.line || replayCaption({
-                  day: weekPicked,
-                  footprint: footprintForDay(weekFootprints, weekPicked),
-                }).line)
-                : '按重播，依序看每天足跡。'}
-            </p>
             <div className="hc-m-replay">
+              <p className="hc-replaycap" role="status">
+                {(replay.playing || replay.paused || replay.progress > 0)
+                  ? (replayLabel?.line || replayCaption({
+                    day: weekFocusDay,
+                    footprint: footprintForDay(weekFootprints, weekFocusDay),
+                  }).line)
+                  : '按重播，依序看每天足跡。'}
+              </p>
               <button
                 type="button"
                 className="hc-btn is-primary"
@@ -355,44 +364,10 @@ export default function MobileHyCity(props) {
                 {replay.playing && !replay.paused ? '暫停' : (replay.paused ? '繼續' : '▶ 重播本週')}
               </button>
             </div>
-            <div className="hc-m-replaydays">
-              {weekDays.map(day => (
-                <button
-                  key={day}
-                  type="button"
-                  className={'hc-m-chip' + (weekPicked === day ? ' is-on' : '')}
-                  onClick={() => {
-                    setWeekPicked(day)
-                    const idx = Math.max(0, weekDays.indexOf(day))
-                    setReplay({ playing: false, paused: true, progress: idx / Math.max(1, weekDays.length) })
-                  }}
-                >
-                  週{weekdayLabel(day)} {day.slice(8)}
-                </button>
-              ))}
-            </div>
           </section>
-          <section className="hc-card">
-            <h2 className="hc-title">能力提升</h2>
-            <p className="hc-m-brief">{weekSummary?.capability_growth?.summary || '這週能力面還在收集中。'}</p>
-            {(weekSummary?.capability_growth?.items || []).slice(0, 4).map(item => (
-              <p key={`${item.date}-${item.title}`} className="hc-m-brief">{item.weekday_label} {String(item.date || '').slice(5)} {item.title}</p>
-            ))}
-          </section>
-          <section className="hc-card">
-            <h2 className="hc-title">體驗提升</h2>
-            <p className="hc-m-brief">{weekSummary?.experience_growth?.summary || '這週體驗面還在收集中。'}</p>
-            {(weekSummary?.experience_growth?.items || []).slice(0, 4).map(item => (
-              <p key={`${item.date}-${item.title}`} className="hc-m-brief">{item.weekday_label} {String(item.date || '').slice(5)} {item.title}</p>
-            ))}
-          </section>
-          <section className="hc-card">
-            <h2 className="hc-title">時間分配</h2>
-            <p className="hc-m-brief">{weekSummary?.time_distribution?.summary || '這週時數還在收集中。'}</p>
-            {(weekSummary?.time_distribution?.buckets || []).map(bucket => (
-              <p key={bucket.domain} className="hc-m-brief">{bucket.label} {bucket.count} 件 · {bucket.hours}h · {bucket.pct}%</p>
-            ))}
-          </section>
+          <GrowthMetrics title="能力提升" items={weekSummary?.capability_growth?.items} />
+          <GrowthMetrics title="體驗提升" items={weekSummary?.experience_growth?.items} />
+          <TimeMetrics buckets={weekSummary?.time_distribution?.buckets} />
           <section className="hc-card">
             <h2 className="hc-title">下週重點</h2>
             {weekSummary?.next_week?.note && <p className="hc-m-empty">{weekSummary.next_week.note}</p>}
@@ -447,24 +422,13 @@ export default function MobileHyCity(props) {
             <button type="button" className="hc-m-chip" onClick={() => { setCalAnchor(shiftWeek(calAnchor, 1)); setCalDayOpen?.(false) }}>下週</button>
           </div>
           {!calDayOpen && (
-            <section className="hc-card" aria-label="本週七天全貌">
-              <h2 className="hc-title">本週 7 天全貌</h2>
-              <div className="hc-m-overview">
-                {calOverview.map(day => (
-                  <button
-                    key={day.date}
-                    type="button"
-                    className={'hc-m-overview-day' + (day.date === today ? ' is-today' : '')}
-                    onClick={() => { setPickedDate(day.date); setCalAnchor(day.date); setCalDayOpen?.(true) }}
-                  >
-                    <b>週{weekdayLabel(day.date)} {Number(day.date.slice(8))}</b>
-                    <span className="hc-m-dots">{day.domains.map(id => <i key={id} data-d={id} />)}</span>
-                    {day.highlights.length
-                      ? day.highlights.map(item => <small key={item.id || item.title}>{item.start} {item.title}</small>)
-                      : <small>這天行程較少</small>}
-                  </button>
-                ))}
-              </div>
+            <section className="hc-card hc-m-tgcard" aria-label="本週七天時間格">
+              <WeekTimeGrid
+                days={weekStrip}
+                rowsOnDate={day => filterEventsByDomain(rowsOnDate ? rowsOnDate(day) : [], domainFilter)}
+                today={today}
+                onPickDay={day => { setPickedDate(day); setCalAnchor(day); setCalDayOpen?.(true) }}
+              />
             </section>
           )}
           {calDayOpen && (
