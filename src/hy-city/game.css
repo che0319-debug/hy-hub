@@ -12,7 +12,13 @@
 .hc5-panel{border:1px solid var(--line);background:var(--paper);border-radius:15px;padding:14px;min-width:0;box-shadow:0 2px 5px #62552e09}
 .hc5-section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 12px}.hc5-section-head h2{font-size:16px;font-weight:750;display:flex;align-items:center;gap:7px;margin:0;color:#465640}.hc5-section-head small{font-size:11px;color:var(--muted);text-align:right}
 .hc5-timeline{padding:12px 20px 12px;margin-bottom:12px}.hc5-timeline .hc5-section-head{margin-bottom:5px}/* Daily timeline: actual minute positions across the entire 07:00–23:00 rail. */
-.hc5-fixed-rail{position:relative;margin:4px 5px 0;min-width:0}
+/* One continuous 16-hour track; a viewport is four hours, with no segment buttons. */
+.hc5-rail-scroll{margin:4px 5px 0;min-width:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.hc5-rail-scroll::-webkit-scrollbar{display:none}
+.hc5-rail-scroll:focus-visible{outline:2px solid #a47d34;outline-offset:3px;border-radius:4px}
+.hc5-rail-scroll.is-dragging,.hc5-rail-scroll.is-dragging button{cursor:grabbing}
+.hc5-rail-track{box-sizing:border-box;width:calc(400% + 24px);padding:0 12px}
+.hc5-fixed-rail{position:relative;min-width:0}
 .hc5-fixed-line{position:absolute;left:0;right:0;top:33px;height:2px;background:#b8b7a7}
 .hc5-axis-tick{position:absolute;top:0;transform:translateX(-50%);color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:9px;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
 .hc5-axis-tick.first{transform:none;align-items:flex-start}.hc5-axis-tick.last{transform:translateX(-100%);align-items:flex-end}
