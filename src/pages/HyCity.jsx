@@ -42,7 +42,7 @@ import { cacheShortAnswer } from '../hy-city/miniChat.mjs'
 import { blobToBase64, audioFilename, pickRecorderMime, canRecordAudio } from '../hy-city/lifeMedia.mjs'
 import {
   GEO_CITIES, geoForCity, geoOfRecord, encodeLocatedNote, noteWithoutGeo, collectPlaces,
-  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, TODAY_RAIL_START, TODAY_RAIL_INSET, timelineRailWidth, timelineInitialScroll, timelinePercent, layoutTimelineLabels, todayQuestGroups, questCountLabel,
+  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, TODAY_RAIL_START, TODAY_RAIL_INSET, timelineRailWidth, timelineInitialScroll, timelinePercent, layoutTimelineLabels, todayQuestGroups, questCountLabel, weeklyDayHighlights, weekScopePoints, weekScopeFromSearch, placesInScope,
 } from '../hy-city/gameRules.mjs'
 
 const apiBase = import.meta.env.VITE_API_BASE || ''
@@ -173,6 +173,26 @@ function Timeline({nodes,knownLocation,ready,onGap,onEvent}) {
     </div>
   </section>
 }
+function WeekHighlights({days,today,onSelect}) {
+  return <section className="hc5-panel hc5-week-highlights">
+    <div className="hc5-section-head"><h2><CalendarDays size={18}/> 每日重點</h2><small>{formatMdWeek(days[0].date)} – {formatMdWeek(days.at(-1).date)}</small></div>
+    <div className="hc5-week-strip">{days.map(day=>{
+      const landmark=landmarkById(day.scene)
+      const scenePosition=landmark.label.join('% ')+'%'
+      return <button key={day.date} disabled={day.future} className={'hc5-week-day'+(day.date===today?' is-today':'')+(day.future?' is-future':'')} onClick={()=>onSelect(day)} aria-label={formatMdWeek(day.date)+' '+day.title}>
+        <div className="hc5-week-date"><b>週{formatMdWeek(day.date).match(/（(.)）/)?.[1]}</b><small>{monthDay(day.date)}</small></div>
+        <div className="hc5-week-scene" style={{backgroundImage:'url('+import.meta.env.BASE_URL+'hy-city/map-base.jpg)',backgroundPosition:scenePosition}}>{day.photo&&<Photo row={day.photo}/>}</div>
+        <div className="hc5-week-avatar"><IslandPortrait id="hy" name="HY" size={45}/></div>
+        <b className="hc5-week-day-title" title={day.title}>{day.title}</b>
+        <small className="hc5-week-day-note">{day.label||' '}</small>
+        <div className={'hc5-week-time'+(day.busy==null?' unavailable':'')} aria-hidden="true"><i style={{width:(day.busy??0)/9+'%'}}/></div>
+        <div className="hc5-week-time-labels">{day.busy==null?<span>{day.future?'':'行程未同步'}</span>:<><span>已排 {+(day.busy/60).toFixed(1)}h</span><span>留白 {+(day.free/60).toFixed(1)}h</span></>}</div>
+      </button>
+    })}</div>
+    <small className="hc5-week-time-caption">已排／留白為當日 08:00–23:00 的行程配置</small>
+  </section>
+}
+
 function MainQuestGroup({kind,rows,taskStatus}) {
   const title=kind==='overdue'?'逾期任務':'今日到期任務'
   return <section className={'hc5-main-quest-group '+kind}>
@@ -259,6 +279,8 @@ export default function HyCity() {
   const [scene,setScene]=useState(null),[npc,setNpc]=useState(null),[reply,setReply]=useState(''),[input,setInput]=useState(''),[feature,setFeature]=useState(null)
   const [questOpen,setQuestOpen]=useState(false),[questBusy,setQuestBusy]=useState(''),[questFilter,setQuestFilter]=useState('today')
   const [mainTasks,setMainTasks]=useState({rows:[],status:'loading'}),taskRequest=useRef(0)
+  const [weekSchedule,setWeekSchedule]=useState({}),weekRequest=useRef(0)
+  const [weekScope,setWeekScope]=useState({week:'',points:[]})
   const [atlasAll,setAtlasAll]=useState(false),[detail,setDetail]=useState(null),[record,setRecord]=useState(null),[more,setMore]=useState(false)
   const [calStart,setCalStart]=useState(weekStart),[calEvents,setCalEvents]=useState(null),[calReady,setCalReady]=useState(false),[pickedDay,setPickedDay]=useState(null)
   const [gap,setGap]=useState(null),[approve,setApprove]=useState(null),[approveBusy,setApproveBusy]=useState(false),[approveError,setApproveError]=useState(''),[approveSuccess,setApproveSuccess]=useState(null)
@@ -270,7 +292,10 @@ export default function HyCity() {
   const readyToday=scheduleReady&&covered>=today
   const weeklyLogs=useMemo(()=>logs.filter(l=>l.date>=weekStart&&l.date<=today),[logs,weekStart,today])
   const memories=useMemo(()=>memoryRows(logs,wishes.filter(w=>w.remote),weekStart,today),[logs,wishes,weekStart,today])
+  const scope=weekScope.week===weekStart?weekScope.points:[]
   const knownPlaces=useMemo(()=>collectPlaces(atlasAll?logs.filter(l=>l.date<=today):weeklyLogs),[logs,weeklyLogs,atlasAll,today])
+  const displayPlaces=atlasAll?knownPlaces:placesInScope(knownPlaces,scope)
+  const highlights=useMemo(()=>weeklyDayHighlights(weekDays,memories,weekSchedule,today),[weekDays,memories,weekSchedule,today])
   const experienceGroups=EXPERIENCE_TYPES.map(([id,name,icon])=>({id,name,icon,items:memories.filter(r=>experienceType(r)===id)}))
   const nodes=timelineNodes(todayEvents,today,hm,readyToday)
   const current=nodes.find(n=>n.kind==='now')?.event
@@ -314,12 +339,33 @@ export default function HyCity() {
   function openQuestBook(){
     setQuestFilter('today');setQuestOpen(true);loadMainTasks()
   }
+  async function loadWeekHighlights(refresh=false){
+    const request=++weekRequest.current
+    const dates=weekDays.filter(d=>d<=today)
+    // 單日讀取避免既有多日端點以重複 iCal UID 去重造成遺漏；分批降低並行負擔。
+    for(let i=0;i<dates.length;i+=3){
+      const results=await Promise.all(dates.slice(i,i+3).map(async date=>{
+        try{
+          const payload=await fetchWeekSchedule({start:date,days:1,refresh})
+          const rows=normalizeWeekPayload(payload)
+          return [date,{rows:rows?eventsOn(rows,date):[],ready:!!rows&&completeSchedule(payload)&&payload.week_end>=date}]
+        }catch{return [date,{rows:[],ready:false}]}
+      }))
+      if(request!==weekRequest.current)return
+      setWeekSchedule(s=>({...s,...Object.fromEntries(results)}))
+    }
+  }
+  function clearWeekScope(){
+    try{storage()?.removeItem('hc5-week-scope:'+weekStart)}catch{}
+    setWeekScope({week:weekStart,points:[]});navigate(cityTabPath('week'),{replace:true})
+  }
   async function loadRpg(){setRpg(normalizeRpgState(await fetchRpgState({date:today}),today))}
   async function refreshAll(refresh=false){
     setLoading(true)
     await Promise.allSettled([
       loadToday(true),loadLifeLogs(),loadWishes(),loadRpg(),
       ...(refresh&&mode==='day'?[loadMainTasks()]:[]),
+      ...(refresh&&mode==='week'?[loadWeekHighlights(true)]:[]),
       fetchNpcStage({date:today}).then(p=>setNpcStage(normalizeNpcStage(p,today))),
       fetchIslandActivity().then(p=>setActivity(cityActivityFromPayload(p))),
       fetchQuotaStatus().then(setQuota),
@@ -338,6 +384,22 @@ export default function HyCity() {
     window.addEventListener('focus',onFocus);document.addEventListener('visibilitychange',onFocus)
     return()=>{taskRequest.current++;clearInterval(timer);window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onFocus)}
   },[mode,today])
+  useEffect(()=>{
+    if(mode!=='week')return
+    setAtlasAll(false);setWeekSchedule({});loadWeekHighlights()
+    return()=>{weekRequest.current++}
+  },[mode,weekStart,today])
+  useEffect(()=>{
+    if(mode!=='week')return
+    const provided=weekScopeFromSearch(location.search,weekStart)
+    let points=provided
+    try{
+      const key='hc5-week-scope:'+weekStart
+      if(provided.length)storage()?.setItem(key,JSON.stringify(provided.map(p=>p.city)))
+      else points=weekScopePoints(JSON.parse(storage()?.getItem(key)||'[]'))
+    }catch{}
+    setWeekScope({week:weekStart,points})
+  },[mode,weekStart,location.search])
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30000);return()=>clearInterval(timer)},[])
   useEffect(()=>{const timer=setInterval(()=>{loadLifeLogs();loadWishes();loadRpg().catch(()=>{})},LIFE_LOG_POLL_MS);return()=>clearInterval(timer)},[today])
   useEffect(()=>{
@@ -436,8 +498,9 @@ export default function HyCity() {
       </div>
     </>}
     {mode==='week'&&<div className="hc5-week-layout">
-      <section className="hc5-panel hc5-world-card"><div className="hc5-section-head"><h2>大世界解鎖</h2><small>{rangeLabel(weekStart)}</small></div><WorldAtlas places={knownPlaces} all={atlasAll} onSelect={p=>setDetail({title:p.city+'・'+p.country,rows:p.items})}/>
-        <div className="hc5-world-bottom"><button className={'hc5-btn'+(!atlasAll?' active':'')} onClick={()=>setAtlasAll(false)}>本週足跡</button><button className={'hc5-btn'+(atlasAll?' active':'')} onClick={()=>setAtlasAll(true)}>累積世界</button><small>{!logsReady?'紀錄尚未同步':(atlasAll?logs.filter(l=>l.date<=today):weeklyLogs).filter(l=>!geoOfRecord(l)).length+' 筆未標註城市'}</small></div>
+      <WeekHighlights days={highlights} today={today} onSelect={day=>setDetail({title:formatMdWeek(day.date)+'・每日重點',weekDay:day})}/>
+      <section className="hc5-panel hc5-world-card"><div className="hc5-section-head"><h2>大世界解鎖</h2><small>{rangeLabel(weekStart)}</small></div><WorldAtlas places={displayPlaces} scope={atlasAll?[]:scope} all={atlasAll} onSelect={p=>setDetail({title:p.city+'・'+p.country,rows:p.items})}/>
+        <div className="hc5-world-bottom"><button className={'hc5-btn'+(!atlasAll?' active':'')} onClick={()=>setAtlasAll(false)}>本週足跡</button><button className={'hc5-btn'+(atlasAll?' active':'')} onClick={()=>setAtlasAll(true)}>累積世界</button>{!atlasAll&&scope.length>0&&<button className="hc5-text-button" onClick={clearWeekScope}>恢復自動縮放</button>}<small>{!logsReady?'紀錄尚未同步':(atlasAll?logs.filter(l=>l.date<=today):weeklyLogs).filter(l=>!geoOfRecord(l)).length+' 筆未標註城市'}</small></div>
       </section>
       <section className="hc5-panel hc5-experiences"><div className="hc5-section-head"><h2>個人體驗解鎖</h2><button className="hc5-text-button" onClick={()=>setDetail({title:'本週體驗圖鑑',rows:memories})}>圖鑑 ›</button></div>
         <div className="hc5-experience-grid">{experienceGroups.map(g=><button className={'hc5-unlock'+(g.items.length?' unlocked':'')} key={g.id} onClick={()=>setDetail({title:g.name+'圖鑑',rows:g.items})}><span>{g.icon}</span><b>{g.name}</b><small>{g.items.length} 筆</small></button>)}</div>
@@ -445,7 +508,7 @@ export default function HyCity() {
       <section className="hc5-panel hc5-growth"><div className="hc5-section-head"><h2>個人能力成長</h2></div><XpBar label="能力" icon="⚔" bar={rpg.xp.capability} missing={rpg.missing}/><XpBar label="體驗" icon="✧" bar={rpg.xp.experience} missing={rpg.missing}/><small>{rpg.missing?'成長資料尚未同步':rpg.xp.capability.rank_label}</small></section>
       <section className="hc5-panel hc5-journal"><div className="hc5-section-head"><h2>生活紀錄</h2><button className="hc5-text-button" onClick={()=>setDetail({title:'本週生活紀錄',rows:weeklyLogs})}>{weeklyLogs.length} 筆 ›</button></div>
         <div className="hc5-record-buttons">{[['text',Pencil,'個人感受'],['photo',Camera,'照片'],['voice',Mic,'語音']].map(([kind,Icon,label])=><button key={kind} onClick={()=>setRecord(kind)}><Icon size={22}/>{label}</button>)}</div>
-        <div className="hc5-week-days">{weekDays.map(d=><button key={d} disabled={d>today} onClick={()=>setDetail({title:formatMdWeek(d)+'的紀錄',rows:memories.filter(l=>l.date===d)})}><span>{formatMdWeek(d).match(/（(.)）/)?.[1]}</span><b>{memories.filter(l=>l.date===d).length?'✦':'○'}</b><small>{monthDay(d)}</small></button>)}</div>
+
       </section>
     </div>}
     {mode==='calendar'&&<section className="hc5-panel hc5-calendar"><div className="hc5-section-head hc5-calendar-head"><h2><CalendarDays size={18}/> 行事曆</h2><div><button className="hc5-icon" aria-label="上週" onClick={()=>setCalStart(s=>addDays(s,-7))}><ChevronLeft size={19}/></button><b>{rangeLabel(calStart)}</b><button className="hc5-icon" aria-label="下週" onClick={()=>setCalStart(s=>addDays(s,7))}><ChevronRight size={19}/></button><button className="hc5-btn" onClick={()=>setCalStart(weekStart)}>本週</button></div></div>
@@ -471,7 +534,7 @@ export default function HyCity() {
       </>}
     </Modal>}
     {record&&<Modal title="記下本週生活" onClose={()=>setRecord(null)}><RecordForm date={today} today={today} weekStart={weekStart} initialKind={record} onSave={savedMemory} onClose={()=>setRecord(null)}/></Modal>}
-    {detail&&<Modal title={detail.title} onClose={()=>setDetail(null)} wide>{detail.event?<div className="hc5-detail-event"><b>{detail.event.start} – {detail.event.end}</b><p>{detail.event.location||landmarkById(detail.event.landmark).name}</p></div>:<MemoryRows rows={detail.rows||[]}/>}</Modal>}
+    {detail&&<Modal title={detail.title} onClose={()=>setDetail(null)} wide>{detail.weekDay?<><MemoryRows rows={detail.weekDay.rows}/><section className="hc5-main-quest-group schedule"><h3>當日行程（非完成紀錄）</h3><div className="hc5-quest-events">{detail.weekDay.notable.map(e=><div key={e.id}><CalendarDays size={18}/><span>{e.start||'全天'}</span><b>{e.title}</b></div>)}</div>{!detail.weekDay.ready&&<p className="hc5-empty">行程尚未完整同步</p>}</section></>:detail.event?<div className="hc5-detail-event"><b>{detail.event.start} – {detail.event.end}</b><p>{detail.event.location||landmarkById(detail.event.landmark).name}</p></div>:<MemoryRows rows={detail.rows||[]}/>}</Modal>}
     {pickedDay&&<Modal title={formatMdWeek(pickedDay)+'・時間明細'} onClose={()=>setPickedDay(null)} wide><div className="hc5-day-rows">{[...selectedDayRows.map(e=>({time:e.start||'',event:e})),...selectedGaps.map(g=>({time:g.start,gap:g}))].sort((a,b)=>a.time.localeCompare(b.time)).map(r=>r.event?<div key={r.event.id}><time>{r.event.allDay?'全天':r.event.start+'–'+r.event.end}</time><b>{r.event.title}</b></div>:<div className="free" key={r.gap.id}><time>{r.gap.start}–{r.gap.end}</time><b>Free · {r.gap.minutes} 分鐘</b>{canRecommend(r.gap)&&<button className="hc5-btn" onClick={()=>openGap(r.gap)}>安排</button>}</div>)}</div>{!calReady&&<p>資料尚未同步。</p>}</Modal>}
     {gap&&<Modal title={gap.start+'–'+gap.end+'・Free'} onClose={()=>setGap(null)}><div className="hc5-recommend-list">{[...openTasks,...recs.filter(r=>!r.date||r.date===gap.date)].filter(r=>r.minutes<=gap.minutes).slice(0,8).map((r,i)=><button key={r.id||i} onClick={()=>chooseRec(r)}><span>{landmarkById(r.landmark).short}</span><b>{r.title}</b><small>{r.minutes} 分鐘</small><ChevronRight size={18}/></button>)}{![...openTasks,...recs.filter(r=>!r.date||r.date===gap.date)].some(r=>r.minutes<=gap.minutes)&&<p className="hc5-empty">沒有符合時段的許願或推薦，可保留空檔。</p>}</div></Modal>}
     <ApproveDialog draft={approve} busy={approveBusy} error={approveError} success={approveSuccess} onConfirm={confirmApprove} onCancel={()=>{setApprove(null);setApproveSuccess(null)}}/>

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS, timelineRailWidth, timelineInitialScroll, TODAY_RAIL_INSET, todayQuestGroups, questCountLabel } from '../src/hy-city/gameRules.mjs'
+import { geoForCity, geoOfRecord, collectPlaces, mapBounds, encodeLocatedNote, memoryRows, freeWindows, canBook, completeSchedule, timelineNodes, importantTodayEvents, timelinePercent, layoutTimelineLabels, TODAY_RAIL_TICKS, timelineRailWidth, timelineInitialScroll, TODAY_RAIL_INSET, todayQuestGroups, questCountLabel, weeklyDayHighlights, weekScopePoints, weekScopeFromSearch, placesInScope, atlasViewportPoints } from '../src/hy-city/gameRules.mjs'
 import {layoutDayBlocks} from '../src/hy-city/weekTimeGrid.mjs'
 
 test('本週已確認城市自動縮放：新竹、新竹台北、跨國，未知地標不冒充足跡',()=>{
@@ -131,4 +131,41 @@ test('任務書直接讀取首頁的四 Bot 待辦，開啟回主線，徽章不
   assert.match(page,/setQuestFilter\('today'\);setQuestOpen\(true\);loadMainTasks\(\)/)
   assert.match(page,/<MainQuestGroup kind="overdue"/)
   assert.match(page,/<MainQuestGroup kind="today"/)
+})
+
+test('本週地圖自動聚焦已記錄城市，北部三城不縮到世界圖；指定範圍只對該週有效',()=>{
+  const cities=weekScopePoints(['台北','桃園','新竹'])
+  const viewport=mapBounds(atlasViewportPoints(cities,false))
+  assert.ok(viewport.east-viewport.west<1)
+  assert.ok(viewport.north-viewport.south<1)
+  assert.ok(cities.every(c=>c.lng>=viewport.west&&c.lng<=viewport.east&&c.lat>=viewport.south&&c.lat<=viewport.north))
+  assert.deepEqual(atlasViewportPoints([],false).map(p=>p.city),['新竹','桃園','台北'])
+  assert.deepEqual(atlasViewportPoints([],true),[])
+  assert.deepEqual(weekScopeFromSearch('?scopeWeek=2026-12-21&scope=台北,桃園,新竹','2026-12-21'),cities)
+  assert.deepEqual(weekScopeFromSearch('?scopeWeek=2026-12-21&scope=台北,桃園,新竹','2026-12-28'),[])
+  assert.equal(placesInScope([...cities,geoForCity('東京')],cities).length,3)
+  assert.deepEqual(atlasViewportPoints([geoForCity('東京')],false,cities),cities)
+})
+test('每日重點七天：實際紀錄優先，行程只是配置，重疊時數不重算，未同步不假造留白',()=>{
+  const days=['2026-12-21','2026-12-22','2026-12-23','2026-12-24','2026-12-25','2026-12-26','2026-12-27']
+  const records=[{id:'a',date:days[0],title:'咖啡紀錄',media_id:'photo',landmark:'cafe'},{id:'b',date:days[6],title:'未來紀錄'}]
+  const byDate={
+    [days[0]]:{ready:true,rows:[{title:'工作',start:'09:00',end:'12:00'},{title:'會議',start:'10:00',end:'13:00'},{title:'空檔',start:'15:00',end:'16:00',transparency:'transparent'}]},
+    [days[1]]:{ready:true,rows:[{title:'健身',landmark:'gym',start:'19:00',end:'20:00'}]},
+    [days[2]]:{ready:false,rows:[]}
+  }
+  const cards=weeklyDayHighlights(days,records,byDate,days[4])
+  assert.equal(cards.length,7)
+  assert.equal(cards[0].title,'咖啡紀錄')
+  assert.equal(cards[0].busy,240);assert.equal(cards[0].free,660)
+  assert.equal(cards[0].photo.media_id,'photo')
+  assert.equal(cards[1].title,'健身');assert.match(cards[1].label,/未確認完成/)
+  assert.equal(cards[2].busy,null);assert.equal(cards[2].free,null)
+  assert.equal(cards[6].future,true);assert.equal(cards[6].rows.length,0)
+})
+test('本週每日重點放在世界地圖之前，逐日讀取並且不重複底部日期',()=>{
+  const page=readFileSync(new URL('../src/pages/HyCity.jsx',import.meta.url),'utf8')
+  assert.ok(page.indexOf('<WeekHighlights days=')<page.indexOf('<WorldAtlas places='))
+  assert.match(page,/fetchWeekSchedule\(\{start:date,days:1,refresh\}\)/)
+  assert.doesNotMatch(page,/className="hc5-week-days"/)
 })
