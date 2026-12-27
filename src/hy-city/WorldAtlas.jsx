@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { LAND } from './geoLand.mjs'
 import { mapBounds, atlasViewportPoints } from './gameRules.mjs'
 
-export default function WorldAtlas({ places, onSelect, all=false, scope=[] }) {
+export default function WorldAtlas({ places, onSelect, all=false, scope=[], compact=false }) {
   const viewport=useMemo(()=>atlasViewportPoints(places,all,scope),[places,all,scope])
   const bounds=useMemo(()=>mapBounds(viewport),[viewport])
   const contextual=!all&&(scope.length>0||places.length===0)?viewport.filter(p=>!places.some(v=>v.city===p.city&&v.country===p.country)):[]
@@ -16,7 +16,7 @@ export default function WorldAtlas({ places, onSelect, all=false, scope=[] }) {
   const rangeLabel=!all&&(scope.length?'指定顯示範圍':!places.length?'區域預覽':'')
   const noRecords=places.length===0
   return <div className="hc5-atlas">
-    <div className="hc5-atlas-top"><span>🧭 {all?'累積世界圖鑑':'本週足跡'}</span><span>{rangeLabel||places.length+' 座城市'}</span></div>
+    {!compact&&<div className="hc5-atlas-top"><span>🧭 {all?'累積世界圖鑑':'本週足跡'}</span><span>{rangeLabel||places.length+' 座城市'}</span></div>}
     <div className="hc5-map-art">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label+'，'+(rangeLabel||'依真實紀錄範圍縮放')}>
         <defs><pattern id="hc5-waves" width="40" height="34" patternUnits="userSpaceOnUse"><path d="M7 18q5-5 10 0t10 0" stroke="#edf8ee" strokeWidth="1.6" fill="none" opacity=".45"/></pattern><filter id="hc5-landshadow"><feDropShadow dx="0" dy="4" stdDeviation="2" floodColor="#679fa3" floodOpacity=".4"/></filter>
@@ -44,6 +44,6 @@ export default function WorldAtlas({ places, onSelect, all=false, scope=[] }) {
       <div className="hc5-compass" aria-hidden="true">✧<small>N</small></div>
       {all&&noRecords&&<div className="hc5-map-empty">記下一站，點亮第一座城市</div>}
     </div>
-    <div className="hc5-atlas-caption">{label}{!all&&noRecords?' · 尚無城市標註紀錄':''}</div>
+    {!compact&&<div className="hc5-atlas-caption">{label}{!all&&noRecords?' · 尚無城市標註紀錄':''}</div>}
   </div>
 }

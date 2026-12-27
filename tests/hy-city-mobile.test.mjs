@@ -57,7 +57,7 @@ test('三頁共用遊戲版面，任務書獨立，週紀錄與七日行事曆�
   const ui = readFileSync(new URL('../src/pages/HyCity.jsx', import.meta.url), 'utf8')
   const css = readFileSync(new URL('../src/hy-city/game.css', import.meta.url), 'utf8')
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
-  for (const label of ['今日時間軸','今日城鎮','城市對話','今日任務書','大世界解鎖','個人體驗解鎖','個人能力成長','生活紀錄','WeekTimeGrid']) assert.ok(ui.includes(label),label)
+  for (const label of ['今日時間軸','今日城鎮','城市對話','今日任務書','本週足跡','個人體驗解鎖','探索推薦','生活紀錄','WeekTimeGrid']) assert.ok(ui.includes(label),label)
   assert.match(ui, /questOpen&&<Modal/)
   assert.match(ui, /mode==='week'/)
   assert.match(ui, /<RecordForm /)

@@ -88,3 +88,59 @@
  .hc5-page .hc5-modal .hc5-quest-tabs button{min-height:44px}
 }
 .hc5-action .hc5-text-button{margin-right:12px}
+
+/* Weekly adventure recap — compact portrait-first layout; no daily avatar or time ratios. */
+.hc5-week-layout{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
+.hc5-week-picker{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin:0;font-variant-numeric:tabular-nums;color:#526b4e}
+.hc5-week-picker b{font-size:14px;white-space:nowrap}.hc5-week-picker .hc5-icon{height:29px;width:31px}
+.hc5-week-highlights .hc5-section-head{margin-bottom:7px}
+.hc5-week-strip{gap:6px}
+.hc5-week-day,.hc5-week-day:last-child{gap:4px;border:1px solid var(--line);border-radius:9px;padding:5px;background:#faf7ec;position:relative;min-width:0}
+.hc5-week-day.is-today{border:1px solid #a2b394;background:#edf0e2}
+.hc5-week-date b{font-size:11px}
+.hc5-theme-art{position:relative;display:block;overflow:hidden;background:#e9e5d4;aspect-ratio:1;isolation:isolate;border-radius:7px;flex:none}
+.hc5-theme-art img{display:block;position:absolute;max-width:none;width:400%;height:200%;object-fit:fill;left:calc(var(--art-x)*-100%);top:calc(var(--art-y)*-100%);user-select:none}
+.hc5-week-scene{width:100%;aspect-ratio:1.55;max-height:75px;border:0}
+.hc5-week-scene img{height:310%;top:calc(var(--art-y)*-155% - 27.5%);}
+.hc5-week-day-title{height:auto;min-height:15px;max-height:30px;line-height:1.25;font-size:11px;-webkit-line-clamp:2}
+.hc5-week-planned{font-size:9px;color:#736b55;line-height:1}
+.hc5-world-card .hc5-section-head{margin-bottom:4px}
+.hc5-region-label{font-size:12px;color:var(--muted);margin:0 0 8px;font-weight:600}
+.hc5-region-label small{font-size:10px;font-weight:400}
+.hc5-north-art,.hc5-bot-map{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:11px;background:#c8d9b4}
+.hc5-north-art>img{position:absolute;max-width:none;height:auto;display:block}
+.hc5-bot-map img{width:100%;height:100%;object-fit:contain;display:block}
+.hc5-adventure-pin{display:flex;align-items:center;gap:2px;position:absolute;transform:translate(-50%,-75%);border:1px solid #bba06c;background:#fff9e6;border-radius:12px;padding:3px 7px 3px 3px;white-space:nowrap;box-shadow:0 2px 5px #64542b44;color:#4a4733;font-size:12px}
+.hc5-adventure-pin.preview{opacity:.95;border-style:dashed;background:#f8f4e5}
+.hc5-city-chips{display:flex;flex-wrap:wrap;gap:5px;padding-top:6px}.hc5-city-chips button{display:flex;align-items:center;gap:3px;font-size:11px;min-height:30px}
+.hc5-map-pending{position:relative;overflow:hidden;border-radius:10px;aspect-ratio:16/9;background:#e2e4d2;isolation:isolate;display:grid;place-items:center}
+.hc5-map-pending .hc5-theme-art{position:absolute;width:100%;aspect-ratio:1;top:50%;transform:translateY(-50%);opacity:.4;z-index:-1}.hc5-map-pending>span:last-child{background:#fffcf1e8;border-radius:9px;padding:9px 13px;text-align:center;font-size:12px}
+.hc5-world-bottom{margin-top:6px;gap:2px}
+.hc5-mymaps-link{display:flex;align-items:center;justify-content:space-between;gap:5px;background:none;border:0;width:100%;padding:5px 1px;font-size:12px;color:var(--ink);text-align:left}
+.hc5-mymaps-link span{display:flex;align-items:center;gap:3px;color:#55734e;font-weight:650;white-space:nowrap}
+.hc5-experience-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hc5-unlock,.hc5-unlock.unlocked{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:5px;border:1px solid var(--line);background:#faf7ed;color:var(--ink);padding:5px;border-radius:9px}
+.hc5-unlock .hc5-theme-art{width:38px;height:38px;filter:none;opacity:1}
+.hc5-unlock>span:nth-child(2){min-width:0;display:grid;gap:2px;flex:1;font-size:inherit;filter:none;opacity:1}.hc5-unlock b{font-size:12px;white-space:nowrap}.hc5-unlock small{font-size:11px;color:var(--muted);white-space:nowrap}.hc5-unlock>svg{flex:none;color:#8b8e7c}
+.hc5-unlock:not(.unlocked) .hc5-theme-art{opacity:.65;filter:saturate(.6)}
+.hc5-explore-list{display:grid;gap:7px}
+.hc5-explore-list article{display:flex;align-items:center;gap:9px;padding:0 0 7px;border-bottom:1px solid #e8e3d3;min-width:0}.hc5-explore-list article:last-child{border:0;padding-bottom:0}
+.hc5-explore-art{width:88px;aspect-ratio:1.55}.hc5-explore-art img{height:310%;top:calc(var(--art-y)*-155% - 27.5%)}
+.hc5-explore-list article>div{flex:1;min-width:0;display:grid;gap:3px}.hc5-explore-list b{font-size:13px;overflow-wrap:anywhere}.hc5-explore-list small{font-size:11px;color:var(--muted)}
+.hc5-explore-list .hc5-btn{font-size:11px;white-space:nowrap;padding:7px 9px;flex:none}
+.hc5-mymaps-form{margin-top:12px}.hc5-mymaps-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.hc5-mymaps-actions a{display:inline-flex;align-items:center;gap:5px;text-decoration:none}
+@media(max-width:767px){
+ .hc5-week-layout{grid-template-columns:minmax(0,1fr);gap:9px}
+ .hc5-week-layout .hc5-panel{padding:9px}
+ .hc5-week-header .hc5-brand>b{font:750 19px/1.2 "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif}
+ .hc5-week-header .hc5-brand>span{display:none}
+ .hc5-week-picker{margin:0 0 0 auto;min-width:0;background:#edf0e3;border:1px solid #c9d1bd;border-radius:10px;padding:0 2px;gap:2px}
+ .hc5-week-picker .hc5-icon{border:0;background:none;width:27px;height:29px}.hc5-week-picker b{white-space:nowrap;font-size:12px}.hc5-week-picker .hc5-text-button{font-size:10px;padding:0 3px}
+ .hc5-week-strip{grid-auto-columns:calc((100% - 18px)/4.25);gap:5px;padding-bottom:2px}
+ .hc5-week-day,.hc5-week-day:last-child{padding:4px;gap:3px}
+ .hc5-week-scene{max-height:60px}.hc5-week-day-title{font-size:10px;line-height:1.25}.hc5-week-planned{position:absolute;right:3px;top:19px;padding:1px 2px;border-radius:3px;background:#fffdf3df}
+ .hc5-experience-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .hc5-unlock,.hc5-unlock.unlocked{padding:4px;gap:3px}.hc5-unlock .hc5-theme-art{width:33px;height:33px}.hc5-unlock>svg{width:10px}.hc5-unlock b{font-size:11px}.hc5-unlock small{font-size:10px}
+ .hc5-record-buttons button{flex-direction:row;padding:11px 3px;gap:4px;font-size:11px}.hc5-record-buttons button svg{width:18px;height:18px}
+}
+@media(max-width:360px){.hc5-week-strip{grid-auto-columns:calc((100% - 12px)/3.65)}.hc5-unlock .hc5-theme-art{width:26px;height:26px}.hc5-week-picker .hc5-text-button{max-width:45px;white-space:nowrap}}

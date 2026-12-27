@@ -165,7 +165,7 @@ test('每日重點七天：實際紀錄優先，行程只是配置，重疊時�
 })
 test('本週每日重點放在世界地圖之前，逐日讀取並且不重複底部日期',()=>{
   const page=readFileSync(new URL('../src/pages/HyCity.jsx',import.meta.url),'utf8')
-  assert.ok(page.indexOf('<WeekHighlights days=')<page.indexOf('<WorldAtlas places='))
+  assert.ok(page.indexOf('<WeekHighlights days=')<page.indexOf('className="hc5-panel hc5-world-card"'))
   assert.match(page,/fetchWeekSchedule\(\{start:date,days:1,refresh\}\)/)
   assert.doesNotMatch(page,/className="hc5-week-days"/)
 })
