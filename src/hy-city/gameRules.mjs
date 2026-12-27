@@ -1,0 +1,142 @@
+// HY City v5: confirmed memories are distinct from calendar plans.
+import { hmToMin, minToHm, taipeiYmd } from './time.mjs'
+import { isEmptySlotEvent, highlightEvents } from './filters.mjs'
+import { landmarkById } from './landmarks.mjs'
+
+export const GEO_CITIES = [
+  ['新竹','台灣',24.80,120.97], ['台北','台灣',25.04,121.56], ['新北','台灣',25.01,121.46],
+  ['桃園','台灣',24.99,121.30], ['基隆','台灣',25.13,121.74], ['苗栗','台灣',24.56,120.82],
+  ['台中','台灣',24.15,120.67], ['彰化','台灣',24.08,120.54], ['南投','台灣',23.91,120.68],
+  ['雲林','台灣',23.71,120.54], ['嘉義','台灣',23.48,120.45], ['台南','台灣',22.99,120.20],
+  ['高雄','台灣',22.63,120.30], ['屏東','台灣',22.67,120.49], ['宜蘭','台灣',24.76,121.75],
+  ['花蓮','台灣',23.99,121.61], ['台東','台灣',22.75,121.15], ['澎湖','台灣',23.57,119.58],
+  ['金門','台灣',24.44,118.32], ['馬祖','台灣',26.16,119.95],
+  ['東京','日本',35.68,139.69], ['大阪','日本',34.69,135.50], ['京都','日本',35.01,135.77],
+  ['首爾','韓國',37.57,126.98], ['香港','香港',22.32,114.17], ['新加坡','新加坡',1.35,103.82],
+  ['曼谷','泰國',13.75,100.50], ['巴黎','法國',48.86,2.35], ['倫敦','英國',51.51,-0.13],
+  ['紐約','美國',40.71,-74.01], ['洛杉磯','美國',34.05,-118.24], ['雪梨','澳洲',-33.87,151.21],
+].map(([city,country,lat,lng]) => ({city,country,lat,lng}))
+
+export function geoForCity(city) {
+  const compact = String(city || '').replaceAll('臺','台').trim()
+  return GEO_CITIES.find(p => compact === p.city || compact === p.city+'市' || compact === p.city+'縣') || null
+}
+const TAG = /^〔地點：([^〕]+)〕\s*/
+export function geoOfRecord(record) {
+  const explicit = record?.geo
+  if (explicit && Number.isFinite(explicit.lat) && Number.isFinite(explicit.lng) &&
+      Math.abs(explicit.lat) <= 90 && Math.abs(explicit.lng) <= 180 && explicit.city && explicit.country) return explicit
+  const label = String(record?.note || '').match(TAG)?.[1]
+  if (label) {
+    const custom = label.match(/^([^/]+)\/([^@]+)@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/)
+    if (custom) {
+      const [,country,city,lat,lng] = custom
+      if (Math.abs(+lat)<=90 && Math.abs(+lng)<=180) return {country,city,lat:+lat,lng:+lng}
+    }
+    return geoForCity(label)
+  }
+  // Legacy location is usually a virtual building; only an explicit city is accepted.
+  const direct = geoForCity(record?.location)
+  if (direct) return direct
+  const text = String(record?.note || '') + ' ' + String(record?.title || '')
+  // Only explicit actual-visit phrasing from stored experiences, not inferred from plans.
+  if (/明天|下週|下周|下個月|預計|打算|計畫|計劃|想去|將前往/.test(text)) return null
+  const hit = text.replaceAll('臺','台').match(/(?:到訪|去過|抵達|到達|造訪|身在|位於|在)(新竹|台北|新北|桃園|基隆|苗栗|台中|彰化|南投|雲林|嘉義|台南|高雄|屏東|宜蘭|花蓮|台東|澎湖|金門|馬祖|東京|大阪|京都|首爾|香港|新加坡|曼谷|巴黎|倫敦|紐約|洛杉磯|雪梨)(?:市|縣)?/)
+  return hit ? geoForCity(hit[1]) : null
+}
+export function noteWithoutGeo(note) { return String(note || '').replace(TAG,'') }
+export function encodeLocatedNote(text, geo) {
+  const known = geoForCity(geo?.city)
+  const label = geo ? (known && known.country === geo.country && known.lat === geo.lat && known.lng === geo.lng
+    ? known.city : `${geo.country}/${geo.city}@${geo.lat},${geo.lng}`) : ''
+  return (label ? `〔地點：${label}〕` : '') + String(text || '').trim()
+}
+export function collectPlaces(logs) {
+  const found = new Map()
+  for (const log of logs || []) {
+    const point = geoOfRecord(log)
+    if (!point) continue
+    const key = point.country+'/'+point.city
+    const existing = found.get(key)
+    if (existing) existing.items.push(log)
+    else found.set(key, {...point,key,items:[log]})
+  }
+  return [...found.values()]
+}
+// Fit bounds to real geocoded records; use an unvisited map only as an empty state.
+export function mapBounds(points, aspect=1.65) {
+  if (!points.length) return {west:-180,east:180,south:-67,north:83,center:0}
+  const lngs=points.map(p=>p.lng), lats=points.map(p=>p.lat)
+  let west=Math.min(...lngs),east=Math.max(...lngs),south=Math.min(...lats),north=Math.max(...lats)
+  if (east-west > 170) return {west:-180,east:180,south:-80,north:85,center:0}
+  const center=(west+east)/2, cy=(south+north)/2
+  let w=Math.max(0.25,(east-west)*1.45), h=Math.max(0.18,(north-south)*1.45)
+  w=Math.max(w,h*aspect); h=Math.max(h,w/aspect)
+  return {west:center-w/2,east:center+w/2,south:Math.max(-90,cy-h/2),north:Math.min(90,cy+h/2),center}
+}
+export function completedDate(wish) {
+  const value = wish?.completed_at
+  if (!value) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const stamp=Date.parse(value)
+  return Number.isFinite(stamp) ? taipeiYmd(stamp) : ''
+}
+export function memoryRows(logs, wishes, start, end) {
+  const within = d => d >= start && d <= end
+  const rows=(logs||[]).filter(l=>within(l.date))
+  const tasks=(wishes||[]).filter(w=>(w.completed || w.status==='done') && within(completedDate(w)))
+    .map(w=>({id:'task:'+w.id,date:completedDate(w),title:w.title,note:w.note,landmark:w.landmark,source_type:'quest'}))
+  return [...rows,...tasks].sort((a,b)=>b.date.localeCompare(a.date)||String(b.time||'').localeCompare(String(a.time||'')))
+}
+export const EXPERIENCE_TYPES = [
+  ['food','美食','🍜'],['travel','探索','🧭'],['culture','藝文','🎨'],['movement','運動','🏃'],
+  ['learning','學習','📚'],['family','生活','🏡'],['other','其他','✨']
+]
+export function experienceType(row) {
+  const title = (row?.title||'')+' '+noteWithoutGeo(row?.note)
+  if (/咖啡|美食|餐|料理|拉麵|火鍋|甜點|吃|飲食|茶|coffee|ramen/i.test(title)) return 'food'
+  if (/展覽|電影|音樂|博物館|藝術|表演|畫展|gallery|museum/i.test(title)) return 'culture'
+  if (/健身|運動|重訓|跑步|瑜伽|游泳|伸展/.test(title) || row?.landmark==='gym') return 'movement'
+  if (/讀書|閱讀|學習|英文|課程|研究/.test(title)) return 'learning'
+  if (/旅行|散步|公園|出遊|登山|景點|探索/.test(title)) return 'travel'
+  if (row?.domain==='family'||/家人|家庭|回家/.test(title)) return 'family'
+  return geoOfRecord(row) ? 'travel':'other'
+}
+export function eventSpan(ev) {
+  if (!ev || isEmptySlotEvent(ev) || ev.transparency==='transparent'||ev.transparency===true) return null
+  if (ev.allDay || ev.all_day) return [0,1440]
+  const a=hmToMin(ev.start)
+  if (a==null) return null
+  const b=hmToMin(ev.end)
+  return [a,b!=null&&b>a?b:a+(Number(ev.durationMin)||30)]
+}
+export function freeWindows(events,date,{from=480,to=1380,min=30}={}) {
+  const spans=(events||[]).map(eventSpan).filter(Boolean).map(([a,b])=>[Math.max(a,from),Math.min(b,to)]).filter(([a,b])=>b>a).sort((a,b)=>a[0]-b[0])
+  let cursor=from; const windows=[]
+  const push=(a,b)=>{if(b-a>=min) windows.push({id:`free-${date}-${a}`,date,start:minToHm(a),end:minToHm(b),minutes:b-a})}
+  for(const [a,b] of spans){if(a>cursor)push(cursor,a);cursor=Math.max(cursor,b)}
+  if(cursor<to)push(cursor,to)
+  return windows
+}
+export function completeSchedule(payload) {
+  const calendars=payload?.calendars
+  if (!calendars) return false
+  return ["personal","family","work","side"].every(key => calendars[key]?.configured === true && !calendars[key].error)
+}
+export function canBook(events,draft,nowDate,nowTime) {
+  const a=hmToMin(draft?.start_time), b=hmToMin(draft?.end_time)
+  return a!=null&&b!=null&&a<b&&draft.date>=nowDate&&
+    (draft.date!==nowDate||a>=(hmToMin(nowTime)??1440)) &&
+    !(events||[]).some(ev=>{const span=eventSpan(ev);return span&&span[0]<b&&a<span[1]})
+}
+export function timelineNodes(events,date,hm,ready=true) {
+  const now=hmToMin(hm)??720
+  const current=(events||[]).find(e=>!e.allDay&&eventSpan(e)?.[0]<=now&&eventSpan(e)?.[1]>now)
+  const major=highlightEvents(events).filter(e=>!e.allDay&&hmToMin(e.start)!=null)
+  const nearby=[...major].sort((a,b)=>Math.abs(hmToMin(a.start)-now)-Math.abs(hmToMin(b.start)-now)).slice(0,4)
+  const future=ready?freeWindows(events,date,{from:Math.max(480,now),to:1380,min:90})[0]:null
+  return [...nearby.filter(e=>e.id!==current?.id).map(e=>({id:e.id,time:e.start,label:e.title,kind:'event',event:e})),
+    {id:'now',time:hm,label:current?landmarkById(current.landmark).name:'現在',kind:'now',event:current},
+    ...(future?[{id:future.id,time:future.start,label:'Free',kind:'free',gap:future}]:[])
+  ].sort((a,b)=>hmToMin(a.time)-hmToMin(b.time))
+}

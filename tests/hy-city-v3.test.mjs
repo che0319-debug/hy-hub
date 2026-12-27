@@ -192,8 +192,8 @@ test('calendar-approve 未按確認絕不送出，確認後帶 confirmed_by_user
 
   const page = readFileSync(new URL('../src/pages/HyCity.jsx', import.meta.url), 'utf8')
   const dialog = readFileSync(new URL('../src/hy-city/ApproveDialog.jsx', import.meta.url), 'utf8')
-  const agreeFn = page.slice(page.indexOf('function agreeRec'), page.indexOf('async function confirmApprove'))
-  assert.match(agreeFn, /setApproveDraft/)
+  const agreeFn = page.slice(page.indexOf('function chooseRec'), page.indexOf('async function confirmApprove'))
+  assert.match(agreeFn, /setApprove/)
   assert.equal(agreeFn.includes('postCalendarApprove'), false)
   assert.match(page, /postCalendarApprove\(approveRequestBody/)
   assert.match(dialog, /確認寫入主曆/)
