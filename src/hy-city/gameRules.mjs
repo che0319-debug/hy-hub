@@ -129,14 +129,47 @@ export function canBook(events,draft,nowDate,nowTime) {
     (draft.date!==nowDate||a>=(hmToMin(nowTime)??1440)) &&
     !(events||[]).some(ev=>{const span=eventSpan(ev);return span&&span[0]<b&&a<span[1]})
 }
+// 本日時間軸是固定尺度；不要套用行事曆 08:00–23:00 的範圍。
+export const TODAY_RAIL_START = 7 * 60
+export const TODAY_RAIL_END = 23 * 60
+export const TODAY_RAIL_TICKS = Array.from({length:9},(_,i)=>minToHm(TODAY_RAIL_START+i*120))
+const clampRail = minute => Math.max(TODAY_RAIL_START,Math.min(TODAY_RAIL_END,minute))
+export function timelinePercent(minute) {
+  return (clampRail(minute)-TODAY_RAIL_START)/(TODAY_RAIL_END-TODAY_RAIL_START)*100
+}
+export function importantTodayEvents(events) {
+  // 重訓可能包含「個人休閒」等固定例行字樣，不應因此被排除。
+  const highlights = new Set(highlightEvents(events))
+  return (events||[]).filter(e=>!isEmptySlotEvent(e)&&(highlights.has(e)||/重訓|重量訓練|力量訓練|健身|阻力訓練|\bgym\b|\bworkout\b/i.test(e.title||'')))
+}
 export function timelineNodes(events,date,hm,ready=true) {
   const now=hmToMin(hm)??720
-  const current=(events||[]).find(e=>!e.allDay&&eventSpan(e)?.[0]<=now&&eventSpan(e)?.[1]>now)
-  const major=highlightEvents(events).filter(e=>!e.allDay&&hmToMin(e.start)!=null)
-  const nearby=[...major].sort((a,b)=>Math.abs(hmToMin(a.start)-now)-Math.abs(hmToMin(b.start)-now)).slice(0,4)
-  const future=ready?freeWindows(events,date,{from:Math.max(480,now),to:1380,min:90})[0]:null
-  return [...nearby.filter(e=>e.id!==current?.id).map(e=>({id:e.id,time:e.start,label:e.title,kind:'event',event:e})),
-    {id:'now',time:hm,label:current?landmarkById(current.landmark).name:'現在',kind:'now',event:current},
-    ...(future?[{id:future.id,time:future.start,label:'Free',kind:'free',gap:future}]:[])
-  ].sort((a,b)=>hmToMin(a.time)-hmToMin(b.time))
+  const timed=(events||[]).filter(e=>!(e.allDay||e.all_day)&&!isEmptySlotEvent(e)&&hmToMin(e.start)!=null)
+  const current=timed.find(e=>eventSpan(e)?.[0]<=now&&eventSpan(e)?.[1]>now)
+  const major=importantTodayEvents(timed).filter(e=>{
+    const start=hmToMin(e.start),end=hmToMin(e.end)??(start+(Number(e.durationMin)||30))
+    return start<=TODAY_RAIL_END && (start>=TODAY_RAIL_START || end>TODAY_RAIL_START)
+  })
+  const future=ready&&now<TODAY_RAIL_END?freeWindows(events,date,{from:Math.max(TODAY_RAIL_START,now),to:TODAY_RAIL_END,min:90})[0]:null
+  const nodes=major.map(e=>({id:e.id,time:e.start,minute:clampRail(hmToMin(e.start)),label:e.title,kind:'event',event:e}))
+  nodes.push({id:'now',time:hm,minute:clampRail(now),outside:now<TODAY_RAIL_START||now>TODAY_RAIL_END,label:current?landmarkById(current.landmark).name:'現在',kind:'now',event:current})
+  // Free 代表整段空檔，標記放在空檔中點，不與當下時間重疊。
+  if(future)nodes.push({id:future.id,time:future.start,minute:(hmToMin(future.start)+hmToMin(future.end))/2,label:'Free',kind:'free',gap:future})
+  return nodes.sort((a,b)=>a.minute-b.minute)
+}
+
+// 精準定位圓點不變；碰到相鄰行程時只把文字分層，不能刪除任務。
+export function layoutTimelineLabels(nodes,width) {
+  const w=Math.max(1,width)
+  const labelWidth=Math.min(w,w<440?82:124)
+  const laneEnds=[]
+  const placed=nodes.map(node=>{
+    const x=timelinePercent(node.minute)/100*w
+    const left=Math.max(0,Math.min(w-labelWidth,x-labelWidth/2))
+    let lane=laneEnds.findIndex(end=>end+5<=left)
+    if(lane<0)lane=laneEnds.length
+    laneEnds[lane]=left+labelWidth
+    return {...node,x:timelinePercent(node.minute),left,labelWidth,lane}
+  })
+  return {nodes:placed,lanes:Math.max(1,laneEnds.length)}
 }
