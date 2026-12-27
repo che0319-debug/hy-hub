@@ -68,6 +68,8 @@ export function addWish(store, input) {
     minutes: Math.max(15, Number(input.minutes) || 60),
     landmark: input.landmark || inferLandmark(title),
     createdAt: input.createdAt || new Date().toISOString(),
+    completed: !!input.completed,
+    status: input.status || 'open',
   }
   const next = [...loadWishlist(store).filter(w => w.id !== item.id), item]
   return saveWishlist(store, next)
@@ -75,6 +77,15 @@ export function addWish(store, input) {
 
 export function removeWish(store, id) {
   return saveWishlist(store, loadWishlist(store).filter(w => w.id !== id))
+}
+
+export function toggleWishCompleted(store, id, completed) {
+  const next = loadWishlist(store).map(item => (
+    item.id === id
+      ? { ...item, completed: !!completed, status: completed ? 'done' : 'open', completed_at: completed ? new Date().toISOString() : null }
+      : item
+  ))
+  return saveWishlist(store, next)
 }
 
 export function loadDrafts(store) {

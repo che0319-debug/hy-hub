@@ -205,3 +205,143 @@ export async function fetchDailyMapUrl(date, ctx = {}) {
 export async function fetchWeeklyMapUrl(week, ctx = {}) {
   return loadMapObjectUrl({ ...ctx, kind: 'weekly', week })
 }
+
+function missingPayload(status) {
+  return { missing: true, status }
+}
+
+function isSoftMiss(status) {
+  return status === 404 || status === 501 || status === 502 || status === 503
+}
+
+export async function fetchNpcStageApi(opts = {}, ctx = {}) {
+  try {
+    const res = await cityRequest(`/api/hy-city/npc-stage${qs({ date: opts.date })}`, ctx)
+    if (isSoftMiss(res.status) || !res.ok) return missingPayload(res.status)
+    return res.json()
+  } catch {
+    return missingPayload(0)
+  }
+}
+
+export async function fetchRpgStateApi(opts = {}, ctx = {}) {
+  try {
+    const res = await cityRequest(`/api/hy-city/rpg-state${qs({ date: opts.date })}`, ctx)
+    if (isSoftMiss(res.status) || !res.ok) return missingPayload(res.status)
+    return res.json()
+  } catch {
+    return missingPayload(0)
+  }
+}
+
+export async function postClaimEggApi(payload, ctx = {}) {
+  const res = await cityRequest('/api/hy-city/rpg-state/claim-egg', { ...ctx, method: 'POST', body: payload })
+  const data = await readJson(res)
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `claim-egg failed: ${res.status}`)
+    err.status = res.status
+    err.payload = data
+    throw err
+  }
+  return data
+}
+
+export async function fetchDiaryApi(opts = {}, ctx = {}) {
+  try {
+    const res = await cityRequest(`/api/hy-city/diary${qs({ date: opts.date })}`, ctx)
+    if (isSoftMiss(res.status) || !res.ok) return missingPayload(res.status)
+    return res.json()
+  } catch {
+    return missingPayload(0)
+  }
+}
+
+export async function postDiaryApi(payload, ctx = {}) {
+  const res = await cityRequest('/api/hy-city/diary', { ...ctx, method: 'POST', body: payload })
+  const data = await readJson(res)
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `postDiary failed: ${res.status}`)
+    err.status = res.status
+    err.payload = data
+    throw err
+  }
+  return data
+}
+
+export async function postCityMediaApi(payload, ctx = {}) {
+  const fetchImpl = ctx.fetchImpl || fetch
+  const base = ctx.base || ''
+  const headers = { ...(ctx.headers || {}) }
+  let body
+  if (payload?.file) {
+    body = new FormData()
+    body.append('photo', payload.file)
+  } else {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify({
+      image_base64: payload?.image_base64,
+      content_type: payload?.content_type || 'image/jpeg',
+    })
+  }
+  const res = await fetchImpl(`${base}/api/hy-city/media`, {
+    method: 'POST',
+    headers,
+    body,
+    cache: 'no-store',
+  })
+  const data = await readJson(res)
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `postCityMedia failed: ${res.status}`)
+    err.status = res.status
+    err.payload = data
+    throw err
+  }
+  return data
+}
+
+export async function fetchCityMediaBlob(mediaId, ctx = {}) {
+  const fetchImpl = ctx.fetchImpl || fetch
+  const base = ctx.base || ''
+  const res = await fetchImpl(`${base}/api/hy-city/media/${encodeURIComponent(mediaId)}`, {
+    headers: { ...(ctx.headers || {}) },
+    cache: 'no-store',
+  })
+  if (!res.ok) {
+    const err = new Error(`fetchCityMedia failed: ${res.status}`)
+    err.status = res.status
+    throw err
+  }
+  return res.blob()
+}
+
+export async function postLifeLogTranscribeApi(payload, ctx = {}) {
+  const fetchImpl = ctx.fetchImpl || fetch
+  const base = ctx.base || ''
+  const headers = { ...(ctx.headers || {}) }
+  let body
+  if (payload?.file) {
+    body = new FormData()
+    body.append('audio', payload.file)
+  } else {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify({
+      audio_base64: payload?.audio_base64,
+      filename: payload?.filename || 'clip.webm',
+      content_type: payload?.content_type || 'audio/webm',
+    })
+  }
+  const res = await fetchImpl(`${base}/api/hy-city/life-log/transcribe`, {
+    method: 'POST',
+    headers,
+    body,
+    cache: 'no-store',
+  })
+  const data = await readJson(res)
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || '語音轉文字暫時無法使用，請改用文字隨手記')
+    err.status = res.status
+    err.payload = data
+    throw err
+  }
+  return data
+}

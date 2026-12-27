@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import '../hy-city/hy-city.css'
 import {
-  deleteWishlist, fetchDailyBrief, fetchIslandActivity, fetchLifeLog,
-  fetchQuotaStatus, fetchRecommendations, fetchWeekSchedule, fetchWeekSummary, fetchWishlist,
-  patchWishlist, postCalendarApprove, postLifeLog, postWishlist,
+  deleteWishlist, fetchDailyBrief, fetchDiary, fetchIslandActivity, fetchLifeLog,
+  fetchNpcStage, fetchQuotaStatus, fetchRecommendations, fetchRpgState, fetchWeekSchedule, fetchWeekSummary, fetchWishlist,
+  patchWishlist, postCalendarApprove, postCityMedia, postClaimEgg, postDiary, postLifeLog, postLifeLogTranscribe, postWishlist,
 } from '../api'
 import CityMap from '../hy-city/CityMap'
 import PixelPortrait, { BotBadge, PlaceIcon } from '../hy-city/PixelPortrait'
@@ -66,6 +66,17 @@ import { replayDayIndex, replayDurationMs, replayProgressForDay, replayCaption }
 import { buildVerticalTimeline } from '../hy-city/mobileCalendar.mjs'
 import WeekTimeGrid from '../hy-city/WeekTimeGrid'
 import { GrowthMetrics, TimeMetrics } from '../hy-city/WeekMetrics'
+import RpgHud from '../hy-city/RpgHud'
+import RpgDialog from '../hy-city/RpgDialog'
+import FeatureCard from '../hy-city/FeatureCard'
+import DiaryCard from '../hy-city/DiaryCard'
+import SideQuestList from '../hy-city/SideQuestList'
+import LifeLogDrawer from '../hy-city/LifeLogDrawer'
+import { fallbackNpcStage, normalizeNpcStage, deepChatPath } from '../hy-city/npcStage.mjs'
+import { applyXpDelta, fallbackRpgState, markEggClaimed, normalizeRpgState, xpToastText } from '../hy-city/rpgState.mjs'
+import { diaryFullLines, diaryPhotos, fallbackDiary, normalizeDiary } from '../hy-city/diary.mjs'
+import { audioFilename, blobToBase64, photoPayloadFromFile } from '../hy-city/lifeMedia.mjs'
+import { toggleWishCompleted } from '../hy-city/wishlist.mjs'
 
 const MODES = [
   { id: 'day', label: '日景' },
@@ -176,6 +187,23 @@ export default function HyCity() {
   const [chatAnswers, setChatAnswers] = useState([])
   const [chatStatus, setChatStatus] = useState('')
   const [blankEvenings, setBlankEvenings] = useState(() => loadBlank(store()))
+  const [npcStage, setNpcStage] = useState(() => fallbackNpcStage(today))
+  const [rpgState, setRpgState] = useState(() => fallbackRpgState(today))
+  const [diary, setDiary] = useState(() => fallbackDiary({ date: today }))
+  const [npcTalk, setNpcTalk] = useState(null)
+  const [npcReply, setNpcReply] = useState('')
+  const [feature, setFeature] = useState(null)
+  const [diaryNote, setDiaryNote] = useState('')
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerText, setDrawerText] = useState('')
+  const [drawerPhoto, setDrawerPhoto] = useState(null)
+  const [drawerBusy, setDrawerBusy] = useState(false)
+  const [drawerStatus, setDrawerStatus] = useState('')
+  const [voiceHint, setVoiceHint] = useState('')
+  const [recording, setRecording] = useState(false)
+  const [xpToast, setXpToast] = useState('')
+  const recorderRef = useRef(null)
+  const chunksRef = useRef([])
   const festival = detectFestival(today)
   const season = seasonCapsule(today, festival)
   const weekStart = weekStartMonday(today)
@@ -258,7 +286,7 @@ export default function HyCity() {
     try {
       const payload = await fetchWishlist()
       const remote = (payload.items || []).map(wishFromRemote).filter(Boolean)
-      setWishes(visibleWishes(remote))
+      setWishes(remote)
       setWishOffline(false)
     } catch {
       setWishes(loadWishlist(store()))
@@ -283,6 +311,17 @@ export default function HyCity() {
     }
     const stamp = latestLifeLogStamp(incremental ? [...lifeLogs, ...incoming] : incoming)
     if (stamp) setLifeStamp(stamp)
+  }
+
+  async function loadRpgBundle(date = pickedDate) {
+    const [npcPayload, rpgPayload, diaryPayload] = await Promise.all([
+      fetchNpcStage({ date }),
+      fetchRpgState({ date }),
+      fetchDiary({ date }),
+    ])
+    setNpcStage(normalizeNpcStage(npcPayload, date))
+    setRpgState(normalizeRpgState(rpgPayload, date))
+    setDiary(normalizeDiary(diaryPayload, { date, lifeLogs }))
   }
 
   async function loadDigests(date = pickedDate) {
@@ -311,6 +350,7 @@ export default function HyCity() {
       loadDigests(today),
       loadWeekSummary(),
       loadQuota(),
+      loadRpgBundle(today),
     ]).then(([weekRes, actRes]) => {
       if (!alive) return
       if (weekRes.status !== 'fulfilled') {
@@ -328,6 +368,11 @@ export default function HyCity() {
 
   useEffect(() => {
     loadDigests(pickedDate)
+    loadRpgBundle(pickedDate).catch(() => {
+      setNpcStage(fallbackNpcStage(pickedDate))
+      setRpgState(fallbackRpgState(pickedDate))
+      setDiary(fallbackDiary({ date: pickedDate, lifeLogs }))
+    })
   }, [pickedDate])
 
   useEffect(() => {
@@ -362,7 +407,8 @@ export default function HyCity() {
   const autoHero = heroAt(dayEvents, pickedDate === today ? hm : '12:00')
   const hero = heroOverride || autoHero
   const mood = heroMood({ events: dayEvents, gaps, hm, festival, weather })
-  const matched = matchWishToGap(wishes, gaps[0])
+  const openWishes = visibleWishes(wishes)
+  const matched = matchWishToGap(openWishes, gaps[0])
   const recapFallback = buildDailyRecap({
     events: todayEvents,
     tomorrowEvents,
@@ -482,7 +528,7 @@ export default function HyCity() {
     [calDays, weekEvents, drafts, today, hm, skippedGaps],
   )
   const recByGapId = useMemo(() => {
-    const assigned = assignGapRecommendations(calGaps, { wishes, rhythmGaps, facetCounts })
+    const assigned = assignGapRecommendations(calGaps, { wishes: openWishes, rhythmGaps, facetCounts })
     const live = recsFromPayload(recsLive)
     if (!live.length) return assigned
     const next = { ...assigned }
@@ -565,6 +611,7 @@ export default function HyCity() {
         loadDigests(pickedDate),
         loadWeekSummary(),
         loadQuota(),
+        loadRpgBundle(pickedDate),
       ])
     } finally {
       setLoading(false)
@@ -574,7 +621,8 @@ export default function HyCity() {
   function goLandmark(id, action) {
     setSelectedLm(id)
     setChatSpeaker(landmarkById(id).bot || 'hy')
-    setHeroOverride({ landmark: id, action: action || landmarkById(id).hint, moving: false })
+    setHeroOverride({ landmark: id, action: action || landmarkById(id).hint, moving: true })
+    window.setTimeout(() => setHeroOverride(prev => (prev?.landmark === id ? { ...prev, moving: false } : prev)), 1500)
     touchLandmark(store(), today, id)
     if (id === 'care') saveDayLog(store(), today, { ...loadDayLog(store(), today), food: '有好好吃飯' })
     cheerUp('這一小步很剛好。')
@@ -621,13 +669,169 @@ export default function HyCity() {
     }
   }
 
-  function openBot(botId) {
+  function showXpToast(text) {
+    if (!text) return
+    setXpToast(text)
+    window.setTimeout(() => setXpToast(current => (current === text ? '' : current)), 1400)
+  }
+
+  function bumpXp(delta) {
+    if (!delta) return
+    setRpgState(prev => ({ ...prev, xp: applyXpDelta(prev.xp, delta) }))
+    showXpToast(xpToastText(delta))
+  }
+
+  function walkTo(id, action) {
+    goLandmark(id, action)
+  }
+
+  function openNpc(botId) {
+    const npc = (npcStage.npcs || []).find(item => item.bot_id === botId)
+    if (!npc) {
+      openBotLegacy(botId)
+      return
+    }
+    walkTo(npc.landmark, npc.bubble)
+    touchBot(store(), today, botId)
+    setNpcTalk(npc)
+    setNpcReply('')
+    setRpg(null)
+    setDialog(null)
+  }
+
+  function openBotLegacy(botId) {
     if (!botId || botId === 'hy') return
     const talk = botTalk(botId, activity)
     touchBot(store(), today, botId)
     setChatSpeaker(botId)
     setRpg({ botId, ...talk })
     setDialog(null)
+  }
+
+  function openBot(botId) {
+    openNpc(botId)
+  }
+
+  async function claimEgg(egg) {
+    if (!egg?.egg_id) return
+    setFeature({
+      kind: 'egg',
+      title: egg.title,
+      quote: egg.description,
+    })
+    try {
+      await postClaimEgg({ egg_id: egg.egg_id })
+    } catch { /* 後端尚未合併時仍可看旁白 */ }
+    setRpgState(prev => ({ ...prev, easter_eggs: markEggClaimed(prev.easter_eggs, egg.egg_id) }))
+  }
+
+  async function saveDiaryNote() {
+    const note = diaryNote.trim()
+    if (!note) return
+    try {
+      const saved = await postDiary({ date: pickedDate, user_note: note })
+      setDiary(normalizeDiary(saved?.date ? saved : { ...diary, user_note: note, user_notes: [...(diary.user_notes || []), note] }, { date: pickedDate, lifeLogs }))
+      setDiaryNote('')
+    } catch {
+      setDiary(prev => ({ ...prev, user_note: note, user_notes: [...(prev.user_notes || []), note] }))
+      setDiaryNote('')
+    }
+  }
+
+  async function toggleQuest(wish, completed) {
+    if (!wish?.id) return
+    try {
+      if (!wishOffline) {
+        const saved = await patchWishlist(wish.id, { completed })
+        await loadWishes()
+        if (completed) bumpXp(saved?.xp_delta || { experience: 2, capability: 1 })
+        return
+      }
+    } catch {
+      setWishOffline(true)
+    }
+    setWishes(toggleWishCompleted(store(), wish.id, completed))
+    if (completed) bumpXp({ experience: 2, capability: 1 })
+  }
+
+  async function pickDrawerPhoto(file) {
+    const preview = URL.createObjectURL(file)
+    setDrawerPhoto({ file, preview, media_id: null, photo_url: null })
+    try {
+      const payload = await photoPayloadFromFile(file)
+      const saved = await postCityMedia(payload)
+      setDrawerPhoto({ file, preview, media_id: saved.media_id, photo_url: saved.photo_url })
+      setDrawerStatus('照片已附上。')
+    } catch (err) {
+      setDrawerStatus(err?.message || '照片先留在本機預覽，送出時會再試一次。')
+    }
+  }
+
+  async function toggleRecord() {
+    if (recording) {
+      recorderRef.current?.stop()
+      setRecording(false)
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mime = window.MediaRecorder?.isTypeSupported?.('audio/webm') ? 'audio/webm' : ''
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
+      chunksRef.current = []
+      recorder.ondataavailable = ev => { if (ev.data?.size) chunksRef.current.push(ev.data) }
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop())
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        try {
+          const audio_base64 = await blobToBase64(blob)
+          const result = await postLifeLogTranscribe({
+            audio_base64,
+            filename: audioFilename(blob.type),
+            content_type: blob.type || 'audio/webm',
+          })
+          if (result?.text) setDrawerText(prev => (prev ? `${prev} ${result.text}` : result.text))
+          setVoiceHint('')
+        } catch (err) {
+          setVoiceHint(err?.message || '目前沒有可用的語音轉寫金鑰，請改用文字隨手記')
+        }
+      }
+      recorderRef.current = recorder
+      recorder.start()
+      setRecording(true)
+      setVoiceHint('正在聽你說…再按一次停止。')
+    } catch {
+      setVoiceHint('無法使用麥克風，請改用文字隨手記。')
+    }
+  }
+
+  async function submitDrawer(kind) {
+    const text = drawerText.trim()
+    if (!text) {
+      setDrawerStatus('先寫一句再送出。')
+      return
+    }
+    setDrawerBusy(true)
+    try {
+      if (kind === 'note') {
+        const saved = await postLifeLog(buildUserNotePayload({
+          text, date: pickedDate, time: hm, landmark: selectedLm,
+          media_id: drawerPhoto?.media_id, photo_url: drawerPhoto?.photo_url,
+        }))
+        const item = normalizeLifeLogPayload({ items: [saved] })[0]
+        if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
+        bumpXp(saved?.xp_delta || { experience: 1, capability: 0 })
+        setDrawerStatus('已記下這句感想。')
+      } else {
+        await persistWish({ title: text, minutes: 45, landmark: selectedLm })
+        setDrawerStatus(wishOffline ? '已存在本機許願清單。' : '已加入許願。')
+      }
+      setDrawerText('')
+      setDrawerPhoto(null)
+    } catch (err) {
+      setDrawerStatus(err?.message || '寫入失敗，請稍後再試。')
+    } finally {
+      setDrawerBusy(false)
+    }
   }
 
   function openPing(landmarkId) {
@@ -801,7 +1005,64 @@ export default function HyCity() {
     const item = normalizeLifeLogPayload({ items: [saved] })[0]
     if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
     setChatNotes(prev => [...prev, { id: `note-${Date.now()}`, botId: 'hy', name: 'HY', text, kind: 'note' }])
+    bumpXp(saved?.xp_delta || { experience: 1, capability: 0 })
   }
+
+  const overlays = (
+    <>
+      {npcTalk && (
+        <RpgDialog
+          npc={npcTalk}
+          reply={npcReply}
+          onQuickReply={item => setNpcReply(item.reply)}
+          onOpenCard={() => setFeature({
+            kind: 'npc',
+            title: npcTalk.feature_card.title,
+            quote: npcTalk.feature_card.quote,
+            imageUrl: npcTalk.feature_card.image_url,
+          })}
+          onDeepChat={() => {
+            const path = deepChatPath(npcTalk.bot_id)
+            if (path) navigate(path)
+            else setNpcReply(npcTalk.deep_chat_hint)
+          }}
+          onClose={() => { setNpcTalk(null); setNpcReply('') }}
+        />
+      )}
+      {feature && (
+        <FeatureCard
+          title={feature.title}
+          quote={feature.quote}
+          imageUrl={feature.imageUrl}
+          lines={feature.lines || []}
+          photos={feature.photos || []}
+          note={feature.kind === 'diary' && diary.user_note ? `你寫過：${diary.user_note}` : ''}
+          noteValue={diaryNote}
+          onNoteChange={setDiaryNote}
+          onSaveNote={feature.kind === 'diary' ? saveDiaryNote : null}
+          onClose={() => setFeature(null)}
+        />
+      )}
+      <LifeLogDrawer
+        open={drawerOpen}
+        onOpen={() => setDrawerOpen(true)}
+        onClose={() => setDrawerOpen(false)}
+        text={drawerText}
+        setText={setDrawerText}
+        photoPreview={drawerPhoto?.preview}
+        onPickPhoto={pickDrawerPhoto}
+        onClearPhoto={() => setDrawerPhoto(null)}
+        recording={recording}
+        onToggleRecord={toggleRecord}
+        voiceHint={voiceHint}
+        status={drawerStatus}
+        busy={drawerBusy}
+        onSubmitNote={() => submitDrawer('note')}
+        onSubmitWish={() => submitDrawer('wish')}
+      />
+      {xpToast && <div className="hc-xptoast" role="status">{xpToast}</div>}
+    </>
+  )
 
   if (mobile) {
     return (
@@ -858,13 +1119,25 @@ export default function HyCity() {
         onConfirmApprove={confirmApprove}
         onCancelApprove={() => { setApproveDraft(null); setApproveSuccess(null); setApproveError('') }}
         onOpenApprove={agreeRec}
-        onPickLandmark={id => { setSelectedLm(id); setChatSpeaker(landmarkById(id).bot || 'hy'); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
+        onPickLandmark={id => { goLandmark(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
         onPickBot={openBot}
         onPickPing={openPing}
         persistWish={persistWish}
         postNote={postNote}
         miniChatProps={miniChatProps}
         quotaStatus={quotaStatus}
+        npcStage={npcStage}
+        rpgState={rpgState}
+        diary={diary}
+        onOpenDiary={() => setFeature({
+          kind: 'diary',
+          title: '主角冒險日記',
+          lines: diaryFullLines(diary),
+          photos: diaryPhotos(diary),
+        })}
+        onToggleQuest={toggleQuest}
+        onPickEgg={claimEgg}
+        overlays={overlays}
         weekSummary={weekSummary}
         weekFootprints={weekFootprints}
         replayLabel={replayLabel}
@@ -899,6 +1172,7 @@ export default function HyCity() {
         </div>
         <div className="hc-status-right">
           <WeekBattery variant="city" status={quotaStatus} />
+          {mode === 'day' && <RpgHud rpg={rpgState} />}
           <span className="hc-weatherpill">新竹 {weather.temp != null ? `${Math.round(weather.temp)}°` : '—'} · {weather.label}</span>
           {season && <span className="hc-festpill">{season}</span>}
           <button type="button" className="hc-btn" onClick={refreshAll}>重新整理</button>
@@ -976,15 +1250,28 @@ export default function HyCity() {
             pingIds={pingIds}
             wishPin={wishPin}
             expression={mood.expression}
-            walking={pickedDate === today && !!dayHero.moving}
+            walking={!!dayHero.moving}
             mapKind="day"
             mapDate={pickedDate}
             visitedIds={dayVisited}
-            onPickLandmark={id => { setSelectedLm(id); setChatSpeaker(landmarkById(id).bot || 'hy'); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
+            npcs={npcStage.npcs}
+            worldState={rpgState.world_state}
+            easterEggs={rpgState.easter_eggs}
+            onPickEgg={claimEgg}
+            onPickLandmark={id => { goLandmark(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
             onPickBot={openBot}
             onPickPing={openPing}
           />
           <div className="hc-panel">
+            <DiaryCard
+              diary={diary}
+              onOpen={() => setFeature({
+                kind: 'diary',
+                title: '主角冒險日記',
+                lines: diaryFullLines(diary),
+                photos: diaryPhotos(diary),
+              })}
+            />
             <section className="hc-card hc-recap is-evening">
               <div className="hy-card-head">
                 <h2 className="hc-title">今日 3 行小報</h2>
@@ -993,6 +1280,12 @@ export default function HyCity() {
               <ol className="hc-recap-lines">{briefView.lines.map(line => <li key={line}>{line}</li>)}</ol>
             </section>
 
+            <SideQuestList
+              wishes={wishes}
+              wishOffline={wishOffline}
+              onToggle={toggleQuest}
+              onSchedule={wish => draftSuggest(wish, gaps[0])}
+            />
             <section className="hc-card hc-nearcard">
               <div className="hc-nearhead">
                 <h2 className="hc-title">附近 Bot</h2>
@@ -1006,18 +1299,6 @@ export default function HyCity() {
                   {nearby.length === 0 && <p className="hy-note">這一站暫時沒有附近的 Bot。</p>}
                 </div>
               </div>
-              <div className="hc-wishcompact">
-                <h3 className="hc-subtitle">許願清單 {wishOffline ? '· 離線本機模式' : ''}</h3>
-                {wishes.length === 0 && <p className="hy-note">還沒有許願。想到再加就好。</p>}
-                {wishes.map(w => (
-                  <button key={w.id} type="button" className={'hc-wishrow' + (wishFocus?.id === w.id ? ' is-on' : '')} onClick={() => setWishFocus(w)}>
-                    <span><PlaceIcon landmark={w.landmark} title={w.title} /> {w.title}<small> · {landmarkById(w.landmark).short}</small></span>
-                  </button>
-                ))}
-              </div>
-              {wishFocus && (
-                <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(wishFocus, gaps[0])}>試排進本週草稿</button>
-              )}
             </section>
             {miniChat}
           </div>
@@ -1218,7 +1499,7 @@ export default function HyCity() {
               <h2 className="hc-title">快速許願清單</h2>
               <p className="hy-note">{wishOffline ? '離線本機模式。' : '跨裝置同步。'}拖到未來空檔，或按一下排進草稿。未確認前不會寫入主曆。</p>
               <div className="hc-quick">
-                {(wishes.length ? wishes : HEAL_CARDS).map(w => (
+                {(openWishes.length ? openWishes : HEAL_CARDS).map(w => (
                   <button
                     key={w.id || w.title}
                     type="button"
@@ -1288,9 +1569,10 @@ export default function HyCity() {
         onConfirm={confirmApprove}
         onCancel={() => { setApproveDraft(null); setApproveSuccess(null); setApproveError('') }}
       />
-      {dialog && !rpg && (
+      {dialog && !rpg && !npcTalk && (
         <p className="hc-toast" role="status">{dialog.line}</p>
       )}
+      {mode === 'day' && overlays}
     </div>
   )
 }

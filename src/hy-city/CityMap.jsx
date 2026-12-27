@@ -8,6 +8,8 @@ import {
 } from './mapSlot.mjs'
 import { heroPresence } from './presence.mjs'
 import { authHeaders } from '../auth'
+import { pointAlongPath, streetWaypoints } from './walkPath.mjs'
+import { unclaimedEggs } from './rpgState.mjs'
 
 const MAP_SRC = `${import.meta.env.BASE_URL}hy-city/map-base.jpg`
 const API_BASE = import.meta.env.VITE_API_BASE || ''
@@ -40,8 +42,12 @@ export default function CityMap({
   showHero = true, highlightTrail = null,
   mapKind = 'day', mapDate = '', weekStart = '', locationCapsule = '',
   residentIds = null, mobileMap = false,
+  npcs = null, worldState = null, easterEggs = [], onPickEgg,
 }) {
-  const raining = !!weather?.raining
+  const raining = !!weather?.raining || worldState?.weather === 'light_rain'
+  const breezy = worldState?.weather === 'breezy'
+  const fireworks = worldState?.weather === 'fireworks'
+  const cobweb = !!worldState?.gym_cobweb
   const pingSet = new Set(pingIds || [])
   const spots = spotsOf()
   const visited = visitedIds ? new Set(visitedIds) : null
@@ -50,6 +56,7 @@ export default function CityMap({
   const posRef = useRef(heroPos)
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   const [generatedSrc, setGeneratedSrc] = useState('')
+  const chest = unclaimedEggs(easterEggs)[0] || null
 
   useEffect(() => {
     let alive = true
@@ -94,25 +101,26 @@ export default function CityMap({
       return
     }
     const target = standOfSpot(heroSpot)
-    const moving = !!hero?.moving
-    if (!walking || reduceMotion || !moving) {
+    const from = posRef.current || target
+    const shouldWalk = walking || !!hero?.moving
+    if (reduceMotion || !shouldWalk) {
       posRef.current = target
       setHeroPos(target)
       return
     }
+    const hops = streetWaypoints(from, target)
+    const points = [from, ...hops]
     let raf
     let t0 = performance.now()
-    const from = posRef.current || target
+    const duration = 900 + hops.length * 500
     const tick = now => {
       const elapsed = now - t0
-      const arrive = Math.min(1, elapsed / 1400)
+      const arrive = Math.min(1, elapsed / duration)
       const ease = 1 - (1 - arrive) ** 2
-      const x = from[0] + (target[0] - from[0]) * ease
-      const y = from[1] + (target[1] - from[1]) * ease
-      const next = [x, y]
+      const next = pointAlongPath(points, ease)
       posRef.current = next
       setHeroPos(next)
-      raf = requestAnimationFrame(tick)
+      if (arrive < 1) raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
@@ -123,23 +131,35 @@ export default function CityMap({
   const statusLabel = mapKind === 'week'
     ? weeklyMapLabel(generated, festival)
     : dailyMapLabel(mapDate, generated, festival)
+  const stageNpcs = Array.isArray(npcs) ? npcs.slice(0, 4) : null
   const visibleResidents = (() => {
+    if (stageNpcs) return []
     if (!mobileMap || !Array.isArray(residentIds)) return MAP_RESIDENTS.filter(id => id !== 'hy')
     return MAP_RESIDENTS.filter(id => id !== 'hy' && residentIds.includes(id))
   })()
-  const residentSize = mobileMap ? 20 : 32
+  const residentSize = mobileMap ? 30 : 36
   const heroSize = mobileMap ? 21 : (compact ? 30 : 34)
+  const gymStand = standOfSpot('gym')
 
   return (
-    <div className={'hc-map' + (compact ? ' is-mini' : '') + (raining ? ' is-rain' : '')} role="application" aria-label="HY City 等角地圖">
+    <div
+      className={'hc-map' + (compact ? ' is-mini' : '') + (raining ? ' is-rain' : '') + (breezy ? ' is-breeze' : '') + (fireworks ? ' is-fireworks' : '')}
+      role="application"
+      aria-label="HY City 等角地圖"
+    >
       <img className="hc-map-base" src={generatedSrc || MAP_SRC} alt="" />
       {raining && <div className="hc-rain" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ left: `${(i * 17) % 100}%`, animationDelay: `${(i % 6) * 0.18}s` }} />)}</div>}
+      {breezy && <div className="hc-breeze" aria-hidden="true" />}
+      {fireworks && <div className="hc-fireworks" aria-hidden="true"><i /><i /><i /></div>}
       {festival && !compact && <div className="hc-fest">{festival.name}</div>}
 
       <div className="hc-scenecap">
         <span className="hc-scenecap-btn">{statusLabel}</span>
       </div>
       {locationCapsule ? <span className="hc-m-loc is-on-map">{locationCapsule}</span> : null}
+      {worldState?.status_line && mapKind === 'day' && (
+        <p className="hc-worldline">{worldState.status_line}</p>
+      )}
 
       <svg className="hc-paths" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {(heatEdges || []).map(edge => {
@@ -196,7 +216,44 @@ export default function CityMap({
           </div>
         )
       })()}
-      {!compact && visibleResidents.map(botId => {
+      {cobweb && mapKind === 'day' && (
+        <span
+          className="hc-cobweb"
+          style={{ left: `${Math.min(90, gymStand[0] + 10)}%`, top: `${Math.max(18, gymStand[1] - 14)}%` }}
+          title="健身房角落有薄薄的網，隨時可以回去。"
+        >
+          網
+        </span>
+      )}
+      {chest && mapKind === 'day' && (
+        <button
+          type="button"
+          className="hc-chest"
+          aria-label={chest.title}
+          onClick={() => onPickEgg?.(chest)}
+        >
+          <i />
+          <span>寶箱</span>
+        </button>
+      )}
+      {!compact && stageNpcs && stageNpcs.map(npc => {
+        const [x, y] = standOfSpot(npc.landmark)
+        return (
+          <button
+            key={npc.bot_id}
+            type="button"
+            className="hc-resident is-npc"
+            style={{ left: `${Math.min(88, x + 6)}%`, top: `${Math.min(86, y - 2)}%` }}
+            onClick={() => onPickBot?.(npc.bot_id)}
+            aria-label={`${npc.name}，${npc.bubble}`}
+            title={`${npc.name} · ${npc.bubble}`}
+          >
+            <span className="hc-bubble is-tiny">{npc.bubble}</span>
+            <PixelPortrait id={npc.bot_id} name={npc.name} size={residentSize} showExpr expression={npc.mood} />
+          </button>
+        )
+      })}
+      {!compact && !stageNpcs && visibleResidents.map(botId => {
         const bot = personById(botId)
         if (!bot) return null
         const lm = landmarkById(bot.home)
@@ -220,7 +277,7 @@ export default function CityMap({
         return (
           <button
             type="button"
-            className={'hc-hero' + ((walking || replay?.playing) && !reduceMotion ? ' is-walking' : '')}
+            className={'hc-hero' + ((walking || hero?.moving || replay?.playing) && !reduceMotion ? ' is-walking' : '')}
             style={{ left: `${Math.min(92, Math.max(8, x))}%`, top: `${Math.min(88, Math.max(12, y))}%` }}
             onClick={() => onPickLandmark?.(heroSpot)}
           >

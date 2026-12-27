@@ -15,6 +15,8 @@ export function wishFromRemote(item) {
     location: item.location,
     note: item.note || '',
     status: item.status || 'open',
+    completed: !!item.completed || item.status === 'done',
+    completed_at: item.completed_at || null,
     createdAt: item.created_at,
     remote: true,
   }

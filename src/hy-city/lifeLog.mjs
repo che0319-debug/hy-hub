@@ -26,6 +26,8 @@ export function normalizeLifeLogItem(raw) {
     source_type: raw.source_type || 'bot_event',
     created_at: raw.created_at || '',
     updated_at: raw.updated_at || raw.created_at || '',
+    media_id: raw.media_id || null,
+    photo_url: raw.photo_url || null,
   }
 }
 
@@ -126,7 +128,7 @@ export function fuseTimelineEvents(events, logs, ymd) {
     .sort((a, b) => String(a.start).localeCompare(String(b.start)))
 }
 
-export function buildUserNotePayload({ text, date, time, landmark, mood } = {}) {
+export function buildUserNotePayload({ text, date, time, landmark, mood, media_id, photo_url } = {}) {
   const title = String(text || '').trim().slice(0, 15)
   const note = String(text || '').trim().slice(0, 60)
   return {
@@ -140,6 +142,8 @@ export function buildUserNotePayload({ text, date, time, landmark, mood } = {}) 
     note,
     mood: mood || undefined,
     source_type: 'user_note',
+    media_id: media_id || undefined,
+    photo_url: photo_url || undefined,
   }
 }
 
