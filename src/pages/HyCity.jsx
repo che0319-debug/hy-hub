@@ -5,7 +5,7 @@ import '../hy-city/hy-city.css'
 import '../hy-city/game.css'
 import {
   fetchWeekSchedule, fetchIslandActivity, fetchLifeLog, fetchNpcStage, fetchRpgState, fetchDiary,
-  fetchQuotaStatus, fetchRecommendations, fetchDailyBrief, fetchWishlist, patchWishlist,
+  fetchQuotaStatus, fetchRecommendations, fetchDailyBrief, fetchWishlist, patchWishlist, fetchAllMilestones,
   postWishlist, deleteWishlist, postLifeLog, postCityMedia, postLifeLogTranscribe, postCalendarApprove, postClaimEgg,
 } from '../api'
 import { authHeaders } from '../auth'
@@ -25,6 +25,7 @@ import { withoutEmptySlots, highlightEvents } from '../hy-city/filters.mjs'
 import { landmarkById, inferLandmark } from '../hy-city/landmarks.mjs'
 import { trailSpots, mapHeroSpot } from '../hy-city/scenes.mjs'
 import { personById } from '../hy-city/cast.mjs'
+import { HELPERS } from '../botRoster.js'
 import { cityActivityFromPayload, emptyActivity, botTalk } from '../hy-city/activity.mjs'
 import { loadHsinchuWeather, fallbackWeather } from '../hy-city/weather.mjs'
 import { detectFestival } from '../hy-city/festivals.mjs'
@@ -41,7 +42,7 @@ import { cacheShortAnswer } from '../hy-city/miniChat.mjs'
 import { blobToBase64, audioFilename, pickRecorderMime, canRecordAudio } from '../hy-city/lifeMedia.mjs'
 import {
   GEO_CITIES, geoForCity, geoOfRecord, encodeLocatedNote, noteWithoutGeo, collectPlaces,
-  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, TODAY_RAIL_START, TODAY_RAIL_INSET, timelineRailWidth, timelineInitialScroll, timelinePercent, layoutTimelineLabels,
+  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes, importantTodayEvents, TODAY_RAIL_TICKS, TODAY_RAIL_START, TODAY_RAIL_INSET, timelineRailWidth, timelineInitialScroll, timelinePercent, layoutTimelineLabels, todayQuestGroups, questCountLabel,
 } from '../hy-city/gameRules.mjs'
 
 const apiBase = import.meta.env.VITE_API_BASE || ''
@@ -172,6 +173,18 @@ function Timeline({nodes,knownLocation,ready,onGap,onEvent}) {
     </div>
   </section>
 }
+function MainQuestGroup({kind,rows,taskStatus}) {
+  const title=kind==='overdue'?'逾期任務':'今日到期任務'
+  return <section className={'hc5-main-quest-group '+kind}>
+    <h3><span>{title}</span><b>{questCountLabel(rows.length,taskStatus)}</b></h3>
+    {rows.length?<ul>{rows.map((task,i)=>{
+      const board=HELPERS.find(h=>h.source===task._source)?.board
+      const content=<><div className="hc5-main-quest-title"><b>{task.title}</b><small>{[task._source,task._project].filter(Boolean).join('・')}</small></div><time dateTime={task.due}>{formatMdWeek(task.due)}</time>{board&&<ChevronRight size={16}/>}</>
+      return <li key={task._source+':'+task._projectId+':'+task.due+':'+i}>{board?<Link className="hc5-main-quest-row" to={board} aria-label={task.title+'，'+formatMdWeek(task.due)+'，前往 '+task._source+' 任務看板'}>{content}</Link>:<div className="hc5-main-quest-row">{content}</div>}</li>
+    })}</ul>:taskStatus==='ready'?<p className="hc5-empty">{kind==='overdue'?'沒有逾期任務':'今天沒有到期任務'}</p>:null}
+  </section>
+}
+
 function RecordForm({date,today,weekStart,initialKind,onSave,onClose}) {
   const [day,setDay]=useState(date),[text,setText]=useState(''),[place,setPlace]=useState(''),[country,setCountry]=useState(''),[city,setCity]=useState(''),[lat,setLat]=useState(''),[lng,setLng]=useState(''),[mood,setMood]=useState('')
   const uploadedRef=useRef(null)
@@ -245,6 +258,7 @@ export default function HyCity() {
   const [quota,setQuota]=useState(null),[recs,setRecs]=useState([]),[brief,setBrief]=useState([]),[status,setStatus]=useState('')
   const [scene,setScene]=useState(null),[npc,setNpc]=useState(null),[reply,setReply]=useState(''),[input,setInput]=useState(''),[feature,setFeature]=useState(null)
   const [questOpen,setQuestOpen]=useState(false),[questBusy,setQuestBusy]=useState(''),[questFilter,setQuestFilter]=useState('today')
+  const [mainTasks,setMainTasks]=useState({rows:[],status:'loading'}),taskRequest=useRef(0)
   const [atlasAll,setAtlasAll]=useState(false),[detail,setDetail]=useState(null),[record,setRecord]=useState(null),[more,setMore]=useState(false)
   const [calStart,setCalStart]=useState(weekStart),[calEvents,setCalEvents]=useState(null),[calReady,setCalReady]=useState(false),[pickedDay,setPickedDay]=useState(null)
   const [gap,setGap]=useState(null),[approve,setApprove]=useState(null),[approveBusy,setApproveBusy]=useState(false),[approveError,setApproveError]=useState(''),[approveSuccess,setApproveSuccess]=useState(null)
@@ -263,6 +277,9 @@ export default function HyCity() {
   const lastLog=[...weeklyLogs].filter(r=>r.date===today&&geoOfRecord(r)&&(!r.time||r.time<=hm)).sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0]
   const knownLocation=lastLog?'最近紀錄・'+geoOfRecord(lastLog).city:current?'行程中・'+landmarkById(current.landmark).name:'位置未設定'
   const hero=scene||{landmark:current?.landmark||lastLog?.landmark||'hall',spot:mapHeroSpot({landmark:current?.landmark||lastLog?.landmark||'hall'}),moving:false}
+  const mainQuest=todayQuestGroups(mainTasks.rows,today)
+  const mainQuestCount=mainQuest.overdue.length+mainQuest.today.length
+  const mainQuestBadge=questCountLabel(mainQuestCount,mainTasks.status)
   const openTasks=wishes.filter(w=>!w.completed&&w.status!=='done'),doneToday=wishes.filter(w=>(w.completed||w.status==='done')&&completedDate(w)===today)
   const todayNpc=npc||npcStage.npcs[0]||null
 
@@ -280,11 +297,29 @@ export default function HyCity() {
     try{const data=await fetchWishlist();if(request===wishRequest.current){setWishes((data.items||[]).map(wishFromRemote).filter(Boolean));setWishOffline(false)}}
     catch{if(request===wishRequest.current){setWishes(loadWishlist(storage()));setWishOffline(true)}}
   }
+  async function loadMainTasks(){
+    const request=++taskRequest.current
+    try{
+      const rows=await fetchAllMilestones({requireComplete:true})
+      if(request===taskRequest.current)setMainTasks({rows,status:'ready'})
+    }catch{
+      if(request!==taskRequest.current)return
+      // 單一 Bot 讀取失敗時仍盡可能顯示其他已讀待辦，但不把不完整資料當成零件。
+      try{
+        const rows=await fetchAllMilestones()
+        if(request===taskRequest.current)setMainTasks(prev=>rows.length?{rows,status:'partial'}:{rows:prev.rows,status:'error'})
+      }catch{if(request===taskRequest.current)setMainTasks(prev=>({...prev,status:'error'}))}
+    }
+  }
+  function openQuestBook(){
+    setQuestFilter('today');setQuestOpen(true);loadMainTasks()
+  }
   async function loadRpg(){setRpg(normalizeRpgState(await fetchRpgState({date:today}),today))}
   async function refreshAll(refresh=false){
     setLoading(true)
     await Promise.allSettled([
       loadToday(true),loadLifeLogs(),loadWishes(),loadRpg(),
+      ...(refresh&&mode==='day'?[loadMainTasks()]:[]),
       fetchNpcStage({date:today}).then(p=>setNpcStage(normalizeNpcStage(p,today))),
       fetchIslandActivity().then(p=>setActivity(cityActivityFromPayload(p))),
       fetchQuotaStatus().then(setQuota),
@@ -295,6 +330,14 @@ export default function HyCity() {
     setLoading(false)
   }
   useEffect(()=>{refreshAll();loadHsinchuWeather({storage:window.sessionStorage}).then(setWeather).catch(()=>{});setCalStart(weekStart)},[today,weekStart])
+  useEffect(()=>{
+    if(mode!=='day')return
+    loadMainTasks()
+    const timer=setInterval(loadMainTasks,5*60*1000)
+    const onFocus=()=>{if(document.visibilityState==='visible')loadMainTasks()}
+    window.addEventListener('focus',onFocus);document.addEventListener('visibilitychange',onFocus)
+    return()=>{taskRequest.current++;clearInterval(timer);window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onFocus)}
+  },[mode,today])
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30000);return()=>clearInterval(timer)},[])
   useEffect(()=>{const timer=setInterval(()=>{loadLifeLogs();loadWishes();loadRpg().catch(()=>{})},LIFE_LOG_POLL_MS);return()=>clearInterval(timer)},[today])
   useEffect(()=>{
@@ -370,7 +413,7 @@ export default function HyCity() {
   return <div className="hc5-page">
     <header className="hc5-header"><div className="hc5-brand"><span>✦</span><b>HY City</b><small>{formatMdWeek(today)}</small></div>
       <nav className="hc5-tabs" aria-label="HY City 分頁">{CITY_TABS.map(tab=><button key={tab.id} className={mode===tab.id?'active':''} aria-current={mode===tab.id?'page':undefined} onClick={()=>changeMode(tab.id)}>{tab.label}</button>)}</nav>
-      <div className="hc5-top-right">{mode==='day'&&<WeekBattery variant="city" status={quota}/>}<button className="hc5-icon" onClick={()=>refreshAll(true)} disabled={loading} title="同步資料" aria-label="同步資料"><RefreshCw size={18}/></button>{mode==='day'&&<button className="hc5-quest-button" onClick={()=>setQuestOpen(true)} aria-label="開啟今日任務書"><ScrollText size={19}/><span>任務書</span><b>{openTasks.length}</b></button>}</div>
+      <div className="hc5-top-right">{mode==='day'&&<WeekBattery variant="city" status={quota}/>}<button className="hc5-icon" onClick={()=>refreshAll(true)} disabled={loading} title="同步資料" aria-label="同步資料"><RefreshCw size={18}/></button>{mode==='day'&&<button className="hc5-quest-button" onClick={openQuestBook} aria-label={'開啟今日任務書，逾期及今日到期任務：'+mainQuestBadge}><ScrollText size={19}/><span>任務書</span><b>{mainQuestBadge}</b></button>}</div>
     </header>
     {mode==='day'&&<>
       <Timeline nodes={nodes} knownLocation={knownLocation} ready={readyToday} onGap={openGap} onEvent={e=>setDetail({title:e.title,event:e})}/>
@@ -410,10 +453,22 @@ export default function HyCity() {
       <div className="hc5-cal-legend"><span data-d="personal">個人</span><span data-d="family">家庭</span><span data-d="work">本業</span><span data-d="side">副業</span><span>Free 空檔</span></div>
       <WeekTimeGrid days={calendarDays} rowsOnDate={calRows} today={today} onPickDay={setPickedDay} ready={calReady}/>
     </section>}
-    {questOpen&&<Modal title="今日任務書" wide onClose={()=>setQuestOpen(false)}><div className="hc5-quest-summary"><ScrollText size={26}/><div><b>{doneToday.length} 項今日完成</b><small>{openTasks.length} 項待完成{wishOffline?'・本機資料':''}</small></div></div><div className="hc5-quest-tabs">{[['today','今日任務'],['all','許願／支線'],['done','已完成']].map(([key,label])=><button className={key===questFilter?'active':''} onClick={()=>setQuestFilter(key)} key={key}>{label}</button>)}</div>
-      {questFilter==='today'&&<div className="hc5-quest-events">{importantTodayEvents(todayEvents).map(e=><div key={e.id}><CalendarDays size={18}/><span>{e.start||'全天'}</span><b>{e.title}</b></div>)}</div>}
-      <div className="hc5-task-list">{(questFilter==='done'?wishes.filter(w=>w.completed||w.status==='done'):questFilter==='all'?openTasks:[...openTasks,...doneToday]).map(w=><article key={w.id}><label><input type="checkbox" checked={!!w.completed||w.status==='done'} disabled={!!questBusy} onChange={e=>toggleQuest(w,e.target.checked)}/><span><b>{w.title}</b><small>{w.remote?'已同步':'本機'} · {w.minutes||45} 分鐘</small></span></label><button className="hc5-text-button" disabled={!!questBusy} onClick={()=>removeTask(w)}>移除</button></article>)}</div>
-      {status&&<p role="status">{status}</p>}<form className="hc5-wish" onSubmit={e=>{e.preventDefault();persistWish()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="新增任務／許願" maxLength={80}/><button className="hc5-btn primary" disabled={wishBusy||!input.trim()}>新增</button></form>
+    {questOpen&&<Modal title="今日任務書" wide onClose={()=>setQuestOpen(false)}>
+      <div className="hc5-quest-tabs">{[['today','今日任務'],['all','許願／支線'],['done','已完成']].map(([key,label])=><button className={key===questFilter?'active':''} onClick={()=>setQuestFilter(key)} key={key}>{label}</button>)}</div>
+      {questFilter==='today'?<>
+        <div className="hc5-quest-summary"><ScrollText size={26}/><div><b>主線任務</b><small>逾期 {questCountLabel(mainQuest.overdue.length,mainTasks.status)} 項・今日 {questCountLabel(mainQuest.today.length,mainTasks.status)} 項</small></div><button className="hc5-icon hc5-quest-reload" title="重新同步待辦" aria-label="重新同步待辦" onClick={loadMainTasks}><RefreshCw size={17}/></button></div>
+        {mainTasks.status==='loading'&&<p className="hc5-empty" role="status">正在同步待辦事項…</p>}
+        {mainTasks.status==='partial'&&<p className="hc5-quest-warning" role="status">部分看板尚未同步，僅顯示已讀取的待辦。</p>}
+        {mainTasks.status==='error'&&<p className="hc5-quest-warning" role="status">{mainTasks.rows.length?'待辦同步失敗，以下為上次讀取的資料。':'暫時無法取得待辦，請重新同步。'}</p>}
+        <MainQuestGroup kind="overdue" rows={mainQuest.overdue} taskStatus={mainTasks.status}/>
+        <MainQuestGroup kind="today" rows={mainQuest.today} taskStatus={mainTasks.status}/>
+        <section className="hc5-main-quest-group schedule"><h3>今日行程</h3><div className="hc5-quest-events">{importantTodayEvents(todayEvents).map(e=><div key={e.id}><CalendarDays size={18}/><span>{e.start||'全天'}</span><b>{e.title}</b></div>)}</div>{!readyToday?<p className="hc5-empty">行程尚未同步</p>:!importantTodayEvents(todayEvents).length&&<p className="hc5-empty">沒有重要行程</p>}</section>
+      </>:<>
+        <div className="hc5-quest-summary"><ScrollText size={26}/><div><b>{questFilter==='done'?'許願／支線完成紀錄':'許願／支線任務'}</b><small>{openTasks.length} 項待完成・{doneToday.length} 項今日完成{wishOffline?'・本機資料':''}</small></div></div>
+        <div className="hc5-task-list">{(questFilter==='done'?wishes.filter(w=>w.completed||w.status==='done'):openTasks).map(w=><article key={w.id}><label><input type="checkbox" checked={!!w.completed||w.status==='done'} disabled={!!questBusy} onChange={e=>toggleQuest(w,e.target.checked)}/><span><b>{w.title}</b><small>{w.remote?'已同步':'本機'} · {w.minutes||45} 分鐘</small></span></label><button className="hc5-text-button" disabled={!!questBusy} onClick={()=>removeTask(w)}>移除</button></article>)}</div>
+        {status&&<p role="status">{status}</p>}
+        {questFilter==='all'&&<form className="hc5-wish" onSubmit={e=>{e.preventDefault();persistWish()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="新增支線／許願" maxLength={80}/><button className="hc5-btn primary" disabled={wishBusy||!input.trim()}>新增</button></form>}
+      </>}
     </Modal>}
     {record&&<Modal title="記下本週生活" onClose={()=>setRecord(null)}><RecordForm date={today} today={today} weekStart={weekStart} initialKind={record} onSave={savedMemory} onClose={()=>setRecord(null)}/></Modal>}
     {detail&&<Modal title={detail.title} onClose={()=>setDetail(null)} wide>{detail.event?<div className="hc5-detail-event"><b>{detail.event.start} – {detail.event.end}</b><p>{detail.event.location||landmarkById(detail.event.landmark).name}</p></div>:<MemoryRows rows={detail.rows||[]}/>}</Modal>}
