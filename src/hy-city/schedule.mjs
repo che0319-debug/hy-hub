@@ -37,6 +37,9 @@ function withMeta(event, date, calendar) {
     allDay: !!event.all_day || !!event.allDay,
     draft: cal === 'draft' || !!event.draft,
     transparency: event.transparency || '',
+    weekday_label: event.weekday_label || '',
+    ical_uid: event.ical_uid || event.iCalUID || '',
+    domain: event.domain || '',
   }
 }
 

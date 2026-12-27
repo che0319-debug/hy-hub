@@ -50,7 +50,6 @@ export default function CityMap({
   const posRef = useRef(heroPos)
   const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   const [generatedSrc, setGeneratedSrc] = useState('')
-  const [showAllBots, setShowAllBots] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -125,7 +124,7 @@ export default function CityMap({
     ? weeklyMapLabel(generated, festival)
     : dailyMapLabel(mapDate, generated, festival)
   const visibleResidents = (() => {
-    if (!mobileMap || showAllBots || !Array.isArray(residentIds)) return MAP_RESIDENTS.filter(id => id !== 'hy')
+    if (!mobileMap || !Array.isArray(residentIds)) return MAP_RESIDENTS.filter(id => id !== 'hy')
     return MAP_RESIDENTS.filter(id => id !== 'hy' && residentIds.includes(id))
   })()
   const residentSize = mobileMap ? 20 : 32
@@ -141,15 +140,6 @@ export default function CityMap({
         <span className="hc-scenecap-btn">{statusLabel}</span>
       </div>
       {locationCapsule ? <span className="hc-m-loc is-on-map">{locationCapsule}</span> : null}
-      {mobileMap && (
-        <button
-          type="button"
-          className="hc-m-botoggle"
-          onClick={() => setShowAllBots(v => !v)}
-        >
-          {showAllBots ? '只看今日 Bot' : '顯示全部 Bot'}
-        </button>
-      )}
 
       <svg className="hc-paths" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {(heatEdges || []).map(edge => {

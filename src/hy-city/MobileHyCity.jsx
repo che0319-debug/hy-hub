@@ -2,21 +2,25 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CityMap from './CityMap'
 import MiniChat from './MiniChat'
-import { BotBadge, PlaceIcon } from './PixelPortrait'
+import { BotBadge } from './PixelPortrait'
 import { landmarkById } from './landmarks.mjs'
 import { personById } from './cast.mjs'
 import { formatHours, weekDailyFreeHours } from './lifeStats.mjs'
 import { assignGapRecommendations, dayTheme } from './weekTheme.mjs'
 import { dayRhythm } from './lifeStats.mjs'
-import { addDays, formatMdWeek, formatSpanTime } from './time.mjs'
+import { addDays } from './time.mjs'
 import { pickVisibleMapBots } from './activity.mjs'
 import { heroPresence } from './presence.mjs'
 import {
   CITY_TABS, MORE_LINKS, formatMobileDate,
 } from './mobileHome.mjs'
-import { adventureFocusIndex, buildAdventureCards, latestOpenWishes, pickBotSaid } from './mobileAdventure.mjs'
+import { latestOpenWishes, pickBotSaid } from './mobileAdventure.mjs'
+import { pickDayKeyNodes, weekOverviewDays } from './dayFocus.mjs'
+import { replayCaption } from './weekReplay.mjs'
+import { footprintForDay } from './weekSummary.mjs'
+import WeekBattery from './WeekBattery'
 import {
-  CAL_FILTERS, buildVerticalTimeline, domainDots, eventsAtLandmark,
+  CAL_FILTERS, buildVerticalTimeline, eventsAtLandmark,
   filterEventsByDomain, mondayWeekDays, shiftWeek, weekdayLabel,
 } from './mobileCalendar.mjs'
 import { lifeLogsOn } from './lifeLog.mjs'
@@ -33,12 +37,14 @@ export default function MobileHyCity(props) {
     briefView, chatBubbles, wishes, lifeLogs,
     dayHero, dayTrail, dayStops, dayVisited, pingIds, selectedLm, mood, festival,
     weekHero, weekTrail, weekVisited, weekHeat, visitCounts, weekReplayPath, replay, setReplay,
-    weekLine, weekHighlightRows, rhythmGaps, rowsOnDate, activity,
+    rhythmGaps, rowsOnDate, activity,
     approveDraft, approveBusy, approveError, approveSuccess,
     onConfirmApprove, onCancelApprove, onOpenApprove,
     onPickLandmark, onPickBot, onPickPing,
     persistWish, postNote,
     miniChatProps,
+    quotaStatus, weekSummary, weekFootprints, replayLabel,
+    calDayOpen, setCalDayOpen,
   } = props
 
   const [moreOpen, setMoreOpen] = useState(false)
@@ -50,7 +56,6 @@ export default function MobileHyCity(props) {
   const [calAnchor, setCalAnchor] = useState(today)
   const [weekPicked, setWeekPicked] = useState(today)
   const dayStripRef = useRef(null)
-  const adventureRef = useRef(null)
   const weekStrip = useMemo(() => mondayWeekDays(calAnchor), [calAnchor])
   const dayGaps = useMemo(
     () => (gaps || []).filter(g => !skippedGaps?.includes(g.id)),
@@ -60,13 +65,14 @@ export default function MobileHyCity(props) {
     ...assignGapRecommendations(dayGaps, { wishes }),
     ...recByGapId,
   }), [dayGaps, wishes, recByGapId])
-  const adventure = useMemo(() => buildAdventureCards({
-    events: timelineEvents,
-    gaps: dayGaps,
-    recByGapId: dayRecs,
+  const keyNodes = useMemo(() => pickDayKeyNodes(timelineEvents, {
     hm,
     isToday: pickedDate === today,
-  }), [timelineEvents, dayGaps, dayRecs, hm, pickedDate, today])
+  }), [timelineEvents, hm, pickedDate, today])
+  const calOverview = useMemo(
+    () => weekOverviewDays(weekStrip, day => filterEventsByDomain(rowsOnDate ? rowsOnDate(day) : [], domainFilter)),
+    [weekStrip, rowsOnDate, domainFilter],
+  )
   const briefLines = briefView?.source === 'live' ? (briefView.lines || []) : []
   const botSaid = pickBotSaid({ bubbles: chatBubbles, briefLines, activity, limit: 2 })
   const openWishes = latestOpenWishes(wishes, 2)
@@ -92,7 +98,6 @@ export default function MobileHyCity(props) {
     gaps: dayGaps,
     recByGapId: dayRecs,
   }), [filteredDayEvents, dayGaps, dayRecs])
-  const weekFocusRows = rowsOnDate ? rowsOnDate(weekPicked) : (weekDayRows?.[weekDays.indexOf(weekPicked)] || [])
   const landmarkDetail = landmarkOpen
     ? eventsAtLandmark(timelineEvents, lifeLogsOn(lifeLogs, pickedDate), landmarkOpen)
     : null
@@ -104,15 +109,10 @@ export default function MobileHyCity(props) {
   }, [mode, today])
 
   useEffect(() => {
-    if (mode !== 'day') return
-    const root = adventureRef.current
-    if (!root) return
-    const idx = adventureFocusIndex(adventure, { isToday: pickedDate === today, hm })
-    const card = root.children?.[idx]
-    if (!card) return
-    const left = Math.max(0, card.offsetLeft - 8)
-    root.scrollTo?.({ left, behavior: 'auto' })
-  }, [mode, adventure, pickedDate, today, hm])
+    if (mode !== 'calendar') return
+    if (!calDayOpen) return
+    setPickedDate(prev => prev || today)
+  }, [mode, calDayOpen, today, setPickedDate])
 
   async function submitQuick(kind) {
     const text = quick.trim()
@@ -164,7 +164,7 @@ export default function MobileHyCity(props) {
           <header className="hc-m-head">
             <div className="hc-m-row1">
               <time className="hc-m-date">{formatMobileDate(pickedDate)}</time>
-              <span className="hc-m-weather">新竹 · 已排 {formatHours(todayRhythm.busyH)}h</span>
+              <WeekBattery variant="city" status={quotaStatus} />
               <button type="button" className="hc-m-refresh" onClick={refreshAll} aria-label="重新整理">重整</button>
             </div>
             <div className="hc-m-row2" aria-label="今日四領域與留白">
@@ -215,37 +215,22 @@ export default function MobileHyCity(props) {
 
           <section className="hc-card">
             <h2 className="hc-title">今日冒險</h2>
-            {adventure.length === 0 && <p className="hc-m-empty">今天還沒有行程。空檔出現時會給推薦。</p>}
-            <div className="hc-m-adv" ref={adventureRef}>
-              {adventure.map(card => (
+            {keyNodes.length === 0 && <p className="hc-m-empty">今天還沒有關鍵行程。詳細安排請看行事曆。</p>}
+            <div className="hc-m-keys" aria-label="今日重點時間軸">
+              {keyNodes.map(node => (
                 <button
-                  key={card.id}
+                  key={node.id}
                   type="button"
-                  className={'hc-m-advcard' + (card.type === 'gap' ? ' is-gap' : '')}
+                  className="hc-m-key"
                   onClick={() => {
-                    if (card.type === 'gap') openGapApprove(card.gap, card.rec)
-                    else onPickLandmark(card.landmark)
+                    setPickedDate(node.date || pickedDate)
+                    setCalDayOpen?.(true)
+                    onChangeMode('calendar')
                   }}
                 >
-                  {card.type === 'event' ? (
-                    <>
-                      <i className="hc-m-bar" data-d={card.domain} />
-                      <time>
-                        {card.timeLabel || formatSpanTime(card.start, card.end)}
-                        {card.point && <span className="hc-m-foot">足跡</span>}
-                      </time>
-                      {card.live && <span className="hc-m-live">進行中</span>}
-                      <b><PlaceIcon landmark={card.landmark} title={card.title} /> {card.title}</b>
-                      <small>{card.place}</small>
-                      <BotBadge botId={card.botId} name={card.botName} />
-                    </>
-                  ) : (
-                    <>
-                      <time>{card.start}–{card.end}</time>
-                      <b>? 空檔 {card.hours}h</b>
-                      <small>{card.title}</small>
-                    </>
-                  )}
+                  <i className="hc-m-bar" data-d={node.domain} />
+                  <time>{node.start}</time>
+                  <b>{node.title}</b>
                 </button>
               ))}
             </div>
@@ -294,7 +279,10 @@ export default function MobileHyCity(props) {
       {mode === 'week' && (
         <>
           <header className="hc-m-weeksum">
-            <h1>本週節奏 · {weekStart.slice(5).replace('-', '/')}–{addDays(weekStart, 6).slice(5).replace('-', '/')}</h1>
+            <div className="hc-m-row1">
+              <h1>本週節奏 · {weekStart.slice(5).replace('-', '/')}–{addDays(weekStart, 6).slice(5).replace('-', '/')}</h1>
+              <WeekBattery variant="city" status={quotaStatus} />
+            </div>
             <div className="hc-m-metrics">
               <span className="hc-m-metric">忙碌 {formatHours(weekBal.busyH)}h</span>
               <span className="hc-m-metric">日均留白 {formatHours(weekDailyFreeHours(weekBal))}h</span>
@@ -312,7 +300,11 @@ export default function MobileHyCity(props) {
                   type="button"
                   data-today={day === today ? '1' : '0'}
                   className={'hc-m-day' + (day === today ? ' is-today' : '') + (weekPicked === day ? ' is-picked' : '')}
-                  onClick={() => setWeekPicked(day)}
+                  onClick={() => {
+                    setWeekPicked(day)
+                    const idx = Math.max(0, weekDays.indexOf(day))
+                    setReplay({ playing: false, paused: true, progress: idx / Math.max(1, weekDays.length) })
+                  }}
                 >
                   <b>週{weekdayLabel(day)} {day.slice(8)}</b>
                   <small>{theme.title}</small>
@@ -321,20 +313,6 @@ export default function MobileHyCity(props) {
               )
             })}
           </div>
-          <section className="hc-card">
-            <h2 className="hc-title">{formatMdWeek(weekPicked)} 行程</h2>
-            {weekFocusRows.length === 0 && <p className="hc-m-empty">這天還沒有行程。</p>}
-            {weekFocusRows.filter(e => !e.allDay).slice(0, 6).map(ev => (
-              <p key={ev.id} className="hc-m-brief">{formatSpanTime(ev.start, ev.end)} {ev.title}</p>
-            ))}
-            <button
-              type="button"
-              className="hc-btn"
-              onClick={() => { setPickedDate(weekPicked); onChangeMode('day') }}
-            >
-              打開這天的日景
-            </button>
-          </section>
           <section className="hc-card hc-m-map">
             <h2 className="hc-title">每週城市足跡</h2>
             <CityMap
@@ -358,6 +336,14 @@ export default function MobileHyCity(props) {
               mobileMap
               onPickLandmark={id => { onPickLandmark(id); setLandmarkOpen(id) }}
             />
+            <p className="hc-replaycap" role="status">
+              {(replay.playing || replay.paused || replay.progress > 0)
+                ? (replayLabel?.line || replayCaption({
+                  day: weekPicked,
+                  footprint: footprintForDay(weekFootprints, weekPicked),
+                }).line)
+                : '按重播，依序看每天足跡。'}
+            </p>
             <div className="hc-m-replay">
               <button
                 type="button"
@@ -366,20 +352,58 @@ export default function MobileHyCity(props) {
                   ? { ...r, paused: true }
                   : { playing: true, paused: false, progress: r.progress >= 1 ? 0 : r.progress })}
               >
-                {replay.playing && !replay.paused ? '暫停' : '▶ 重播本週'}
+                {replay.playing && !replay.paused ? '暫停' : (replay.paused ? '繼續' : '▶ 重播本週')}
               </button>
+            </div>
+            <div className="hc-m-replaydays">
+              {weekDays.map(day => (
+                <button
+                  key={day}
+                  type="button"
+                  className={'hc-m-chip' + (weekPicked === day ? ' is-on' : '')}
+                  onClick={() => {
+                    setWeekPicked(day)
+                    const idx = Math.max(0, weekDays.indexOf(day))
+                    setReplay({ playing: false, paused: true, progress: idx / Math.max(1, weekDays.length) })
+                  }}
+                >
+                  週{weekdayLabel(day)} {day.slice(8)}
+                </button>
+              ))}
             </div>
           </section>
           <section className="hc-card">
-            <h2 className="hc-title">本週總評 & 下週重點</h2>
-            <p className="hc-m-brief">{weekLine}</p>
-            {weekHighlightRows.note && <p className="hc-m-empty">{weekHighlightRows.note}</p>}
-            {(weekHighlightRows.rows || []).slice(0, 5).map(row => (
+            <h2 className="hc-title">能力提升</h2>
+            <p className="hc-m-brief">{weekSummary?.capability_growth?.summary || '這週能力面還在收集中。'}</p>
+            {(weekSummary?.capability_growth?.items || []).slice(0, 4).map(item => (
+              <p key={`${item.date}-${item.title}`} className="hc-m-brief">{item.weekday_label} {String(item.date || '').slice(5)} {item.title}</p>
+            ))}
+          </section>
+          <section className="hc-card">
+            <h2 className="hc-title">體驗提升</h2>
+            <p className="hc-m-brief">{weekSummary?.experience_growth?.summary || '這週體驗面還在收集中。'}</p>
+            {(weekSummary?.experience_growth?.items || []).slice(0, 4).map(item => (
+              <p key={`${item.date}-${item.title}`} className="hc-m-brief">{item.weekday_label} {String(item.date || '').slice(5)} {item.title}</p>
+            ))}
+          </section>
+          <section className="hc-card">
+            <h2 className="hc-title">時間分配</h2>
+            <p className="hc-m-brief">{weekSummary?.time_distribution?.summary || '這週時數還在收集中。'}</p>
+            {(weekSummary?.time_distribution?.buckets || []).map(bucket => (
+              <p key={bucket.domain} className="hc-m-brief">{bucket.label} {bucket.count} 件 · {bucket.hours}h · {bucket.pct}%</p>
+            ))}
+          </section>
+          <section className="hc-card">
+            <h2 className="hc-title">下週重點</h2>
+            {weekSummary?.next_week?.note && <p className="hc-m-empty">{weekSummary.next_week.note}</p>}
+            {(weekSummary?.next_week?.rows || []).slice(0, 5).map(row => (
               <p key={row.id || `${row.date}-${row.start}-${row.title}`} className="hc-m-brief">
-                {row.date.slice(5)} {row.start} {row.title}
+                {String(row.date || '').slice(5)} {row.start || ''} {row.title}
               </p>
             ))}
-            {(weekHighlightRows.rows || []).length === 0 && <p className="hc-m-empty">下週還沒有特別行程。</p>}
+            {(weekSummary?.next_week?.rows || []).length === 0 && !weekSummary?.next_week?.note && (
+              <p className="hc-m-empty">下週還沒有特別行程。</p>
+            )}
           </section>
           <section className="hc-card">
             <h2 className="hc-title">本週節奏缺口</h2>
@@ -402,6 +426,9 @@ export default function MobileHyCity(props) {
 
       {mode === 'calendar' && (
         <>
+          <div className="hc-m-row1">
+            <WeekBattery variant="city" status={quotaStatus} />
+          </div>
           <div className="hc-m-filters" role="tablist" aria-label="四曆篩選">
             {CAL_FILTERS.map(item => (
               <button
@@ -415,67 +442,75 @@ export default function MobileHyCity(props) {
             ))}
           </div>
           <div className="hc-m-weeknav">
-            <button type="button" className="hc-m-chip" onClick={() => setCalAnchor(shiftWeek(calAnchor, -1))}>上週</button>
+            <button type="button" className="hc-m-chip" onClick={() => { setCalAnchor(shiftWeek(calAnchor, -1)); setCalDayOpen?.(false) }}>上週</button>
             <span>{weekStrip[0].slice(5).replace('-', '/')}–{weekStrip[6].slice(5).replace('-', '/')}</span>
-            <button type="button" className="hc-m-chip" onClick={() => setCalAnchor(shiftWeek(calAnchor, 1))}>下週</button>
+            <button type="button" className="hc-m-chip" onClick={() => { setCalAnchor(shiftWeek(calAnchor, 1)); setCalDayOpen?.(false) }}>下週</button>
           </div>
-          <div className="hc-m-strip" aria-label="本週日期">
-            {weekStrip.map(day => {
-              const rows = filterEventsByDomain(rowsOnDate ? rowsOnDate(day) : [], domainFilter)
-              const dots = domainDots(rows)
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  className={'hc-m-stripbtn' + (pickedDate === day ? ' is-on' : '')}
-                  onClick={() => { setPickedDate(day); setCalAnchor(day) }}
-                >
-                  <div>週{weekdayLabel(day)}</div>
-                  <div>{Number(day.slice(8))}</div>
-                  <span className="hc-m-dots">{dots.map(id => <i key={id} data-d={id} />)}</span>
-                </button>
-              )
-            })}
-          </div>
-          <section className="hc-card">
-            <h2 className="hc-title">{formatMobileDate(pickedDate)} 行程</h2>
-            <div className="hc-m-tl">
-              {calTimeline.length === 0 && <p className="hc-m-empty">這天還沒有行程。有空檔時會出現推薦。</p>}
-              {calTimeline.map(row => (
-                row.type === 'event' ? (
-                  <article key={row.id} className="hc-m-tlitem">
-                    <time>
-                      {row.point ? (row.start || '足跡') : row.start}
-                      {row.point && <span className="hc-m-foot">足跡</span>}
-                    </time>
-                    <i className="hc-m-bar" data-d={row.domain} />
-                    <div>
-                      <b>{row.title}</b>
-                      <p className="hc-m-empty">{DOMAIN_LABEL[row.domain]} · {row.place}</p>
-                      <BotBadge botId={row.botId} name={row.botName} />
-                    </div>
-                  </article>
-                ) : (
-                  <article key={row.id} className="hc-m-tlitem is-gap">
-                    <time>{row.start}</time>
-                    <i className="hc-m-bar" data-d="personal" />
-                    <div>
-                      <span className="hc-m-live">推薦</span>
-                      <b>{row.rec?.title || `空檔 ${row.hours}h`}</b>
-                      <p className="hc-m-empty">空檔 {row.hours}h · {row.start}–{row.end}</p>
-                      <button
-                        type="button"
-                        className="hc-btn is-primary"
-                        onClick={() => openGapApprove(row.gap, row.rec || { title: '留一段空白', minutes: 45, landmark: 'park' })}
-                      >
-                        + 排入
-                      </button>
-                    </div>
-                  </article>
-                )
-              ))}
-            </div>
-          </section>
+          {!calDayOpen && (
+            <section className="hc-card" aria-label="本週七天全貌">
+              <h2 className="hc-title">本週 7 天全貌</h2>
+              <div className="hc-m-overview">
+                {calOverview.map(day => (
+                  <button
+                    key={day.date}
+                    type="button"
+                    className={'hc-m-overview-day' + (day.date === today ? ' is-today' : '')}
+                    onClick={() => { setPickedDate(day.date); setCalAnchor(day.date); setCalDayOpen?.(true) }}
+                  >
+                    <b>週{weekdayLabel(day.date)} {Number(day.date.slice(8))}</b>
+                    <span className="hc-m-dots">{day.domains.map(id => <i key={id} data-d={id} />)}</span>
+                    {day.highlights.length
+                      ? day.highlights.map(item => <small key={item.id || item.title}>{item.start} {item.title}</small>)
+                      : <small>這天行程較少</small>}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {calDayOpen && (
+            <section className="hc-card">
+              <div className="hc-m-row1">
+                <button type="button" className="hc-btn" onClick={() => setCalDayOpen?.(false)}>返回 7 天全貌</button>
+                <h2 className="hc-title">{formatMobileDate(pickedDate)} 行程</h2>
+              </div>
+              <div className="hc-m-tl">
+                {calTimeline.length === 0 && <p className="hc-m-empty">這天還沒有行程。有空檔時會出現推薦。</p>}
+                {calTimeline.map(row => (
+                  row.type === 'event' ? (
+                    <article key={row.id} className="hc-m-tlitem">
+                      <time>
+                        {row.point ? (row.start || '足跡') : row.start}
+                        {row.point && <span className="hc-m-foot">足跡</span>}
+                      </time>
+                      <i className="hc-m-bar" data-d={row.domain} />
+                      <div>
+                        <b>{row.title}</b>
+                        <p className="hc-m-empty">{DOMAIN_LABEL[row.domain]} · {row.place}</p>
+                        <BotBadge botId={row.botId} name={row.botName} />
+                      </div>
+                    </article>
+                  ) : (
+                    <article key={row.id} className="hc-m-tlitem is-gap">
+                      <time>{row.start}</time>
+                      <i className="hc-m-bar" data-d="personal" />
+                      <div>
+                        <span className="hc-m-live">推薦</span>
+                        <b>{row.rec?.title || `空檔 ${row.hours}h`}</b>
+                        <p className="hc-m-empty">空檔 {row.hours}h · {row.start}–{row.end}</p>
+                        <button
+                          type="button"
+                          className="hc-btn is-primary"
+                          onClick={() => openGapApprove(row.gap, row.rec || { title: '留一段空白', minutes: 45, landmark: 'park' })}
+                        >
+                          + 排入
+                        </button>
+                      </div>
+                    </article>
+                  )
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
 
@@ -503,7 +538,7 @@ export default function MobileHyCity(props) {
             type="button"
             className={'hc-m-tab' + (mode === tab.id ? ' is-on' : '')}
             aria-current={mode === tab.id ? 'page' : undefined}
-            onClick={() => { setMoreOpen(false); onChangeMode(tab.id) }}
+            onClick={() => { setMoreOpen(false); if (tab.id === 'calendar') setCalDayOpen?.(false); onChangeMode(tab.id) }}
           >
             {tab.label}
           </button>

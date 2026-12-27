@@ -169,6 +169,35 @@ export async function postCalendarApproveApi(payload, ctx = {}) {
   return data
 }
 
+export async function fetchQuotaStatusApi(ctx = {}) {
+  try {
+    const res = await cityRequest('/api/hy-city/quota-status', ctx)
+    if (res.status === 404 || res.status === 501 || res.status === 502 || res.status === 503) {
+      return { missing: true, status: res.status, has_data: false }
+    }
+    if (!res.ok) return { missing: true, status: res.status, has_data: false }
+    return res.json()
+  } catch {
+    return { missing: true, status: 0, has_data: false }
+  }
+}
+
+export async function fetchWeekSummaryApi(opts = {}, ctx = {}) {
+  try {
+    const res = await cityRequest(`/api/hy-city/week-summary${qs({
+      start: opts.start,
+      week: opts.week,
+    })}`, ctx)
+    if (res.status === 404 || res.status === 501 || res.status === 502 || res.status === 503) {
+      return { missing: true, status: res.status }
+    }
+    if (!res.ok) return { missing: true, status: res.status }
+    return res.json()
+  } catch {
+    return { missing: true, status: 0 }
+  }
+}
+
 export async function fetchDailyMapUrl(date, ctx = {}) {
   return loadMapObjectUrl({ ...ctx, kind: 'daily', date })
 }

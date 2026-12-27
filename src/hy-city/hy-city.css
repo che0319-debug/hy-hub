@@ -192,6 +192,25 @@
 .hc-week-balance span{display:inline-flex; padding:4px 10px; border-radius:999px; background:var(--hc-sand); font-size:12px; font-weight:700}
 .hc-rhythmline{margin:8px 0 0; font-size:13px; line-height:1.5}
 .hc-replaybar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0 0}
+.hc-replaycap{margin:8px 0 0; font-size:13px; font-weight:700; line-height:1.4}
+.hc-weekoverview{display:flex; flex-direction:column; gap:8px}
+.hc-weekoverview-day{
+  display:flex; flex-direction:column; gap:4px; min-height:72px; padding:10px 12px;
+  border:1px solid var(--hc-line); border-radius:14px; background:#FFFDF9;
+  font:inherit; text-align:left; cursor:pointer; color:var(--hc-ink);
+}
+.hc-weekoverview-day.is-today{outline:2px solid var(--hc-sage)}
+.hc-weekoverview-day small{color:var(--hc-muted); font-size:11px; line-height:1.35; white-space:normal; overflow:visible}
+.hc-weekoverview-day .hc-m-dots{justify-content:flex-start}
+.hc-weekoverview-day .hc-m-dots i{width:6px; height:6px; border-radius:50%; display:block}
+.hc-weekoverview-day .hc-m-dots i[data-d="personal"]{background:#EAB348}
+.hc-weekoverview-day .hc-m-dots i[data-d="family"]{background:#DF7A5E}
+.hc-weekoverview-day .hc-m-dots i[data-d="work"]{background:#7E9F77}
+.hc-weekoverview-day .hc-m-dots i[data-d="side"]{background:#C4A060}
+.hc-caldayhead{display:flex; align-items:center; gap:8px; margin:0 0 8px}
+.hc-cal-grid.is-day{grid-template-columns:48px minmax(0,1fr)}
+.hc-caldaylist{margin-top:10px}
+.hc-status-right .hy-batt{flex:none}
 .hc-week-day > span{white-space:nowrap}
 .hc-week-day b{font-size:13px}
 .hc-week-day small{color:var(--hc-muted); font-size:11px; line-height:1.35}

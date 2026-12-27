@@ -6,6 +6,7 @@ import { homeSummary } from '../mock/data'
 import OfficeHomeSummary from '../components/OfficeHomeSummary'
 import { useInbox } from '../inbox/InboxContext'
 import { fetchTodaySchedule, fetchAllMilestones } from '../api'
+import WeekBattery from '../hy-city/WeekBattery'
 
 let todoCache
 let scheduleCache
@@ -132,11 +133,12 @@ export default function Home() {
   const { roster, officeFailed } = useInbox()
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-6 gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-800">{homeSummary.greeting}</h1>
           <p className="text-slate-500 text-sm">{todayTaipei()}</p>
         </div>
+        <WeekBattery variant="life" />
       </div>
 
       <div>

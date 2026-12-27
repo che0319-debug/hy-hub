@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import '../hy-city/hy-city.css'
 import {
   deleteWishlist, fetchDailyBrief, fetchIslandActivity, fetchLifeLog,
-  fetchRecommendations, fetchWeekSchedule, fetchWishlist,
+  fetchQuotaStatus, fetchRecommendations, fetchWeekSchedule, fetchWeekSummary, fetchWishlist,
   patchWishlist, postCalendarApprove, postLifeLog, postWishlist,
 } from '../api'
 import CityMap from '../hy-city/CityMap'
@@ -44,7 +44,7 @@ import {
   trailSpotStops, trailSpots, visitedSpotIds,
 } from '../hy-city/scenes.mjs'
 import {
-  dayHasConflict, dayRhythm, domainHours, formatHours, isFutureGap, weekBalance, weekRhythmLine,
+  dayHasConflict, dayRhythm, domainHours, formatHours, isFutureGap, weekBalance,
 } from '../hy-city/lifeStats.mjs'
 import {
   LIFE_LOG_POLL_MS, applyLifeLogDelta, buildBlankEveningPayload, buildUserNotePayload,
@@ -59,6 +59,12 @@ import {
 import MobileHyCity from '../hy-city/MobileHyCity'
 import useMobileViewport from '../hy-city/useMobileViewport'
 import { cityTabPath, parseCityTab } from '../hy-city/mobileHome.mjs'
+import WeekBattery from '../hy-city/WeekBattery'
+import { fallbackQuotaStatus, normalizeQuotaStatus } from '../hy-city/quota.mjs'
+import { extractWeekMeta, mergeFootprints, normalizeWeekSummary } from '../hy-city/weekSummary.mjs'
+import { replayDayIndex, replayDurationMs, replayProgressForDay, replayCaption } from '../hy-city/weekReplay.mjs'
+import { weekOverviewDays } from '../hy-city/dayFocus.mjs'
+import { buildVerticalTimeline, weekdayLabel } from '../hy-city/mobileCalendar.mjs'
 
 const MODES = [
   { id: 'day', label: '日景' },
@@ -127,6 +133,10 @@ export default function HyCity() {
   const [weather, setWeather] = useState(() => fallbackWeather())
   const [activity, setActivity] = useState(() => emptyActivity())
   const [weekEvents, setWeekEvents] = useState([])
+  const [weekMeta, setWeekMeta] = useState({ footprints: [], warnings: [] })
+  const [weekSummaryLive, setWeekSummaryLive] = useState(null)
+  const [quotaStatus, setQuotaStatus] = useState(() => fallbackQuotaStatus())
+  const [calDayOpen, setCalDayOpen] = useState(false)
   const [horizonPartial, setHorizonPartial] = useState(false)
   const [offline, setOffline] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -149,7 +159,7 @@ export default function HyCity() {
   const [recNote, setRecNote] = useState('')
   const [suggestOpen, setSuggestOpen] = useState(false)
   const [weekPickedDay, setWeekPickedDay] = useState(null)
-  const [calRange, setCalRange] = useState('next7')
+  const [calRange, setCalRange] = useState('week')
   const [replay, setReplay] = useState({ playing: false, paused: false, progress: 0 })
   const [lifeLogs, setLifeLogs] = useState([])
   const [lifeStamp, setLifeStamp] = useState('')
@@ -177,6 +187,19 @@ export default function HyCity() {
   function changeMode(next) {
     setMode(next)
     if (mobile) navigate(cityTabPath(next), { replace: true })
+  }
+
+  function openCalendarDay(day) {
+    setPickedDate(day)
+    setCalDayOpen(true)
+    setMode('calendar')
+    if (mobile) navigate(cityTabPath('calendar'), { replace: true })
+  }
+
+  function jumpReplayDay(day) {
+    const idx = Math.max(0, weekDays.indexOf(day))
+    setWeekPickedDay(day)
+    setReplay({ playing: false, paused: true, progress: replayProgressForDay(idx, weekDays.length) })
   }
 
   useEffect(() => {
@@ -207,15 +230,27 @@ export default function HyCity() {
     }
     if (rows) {
       setWeekEvents(rows)
+      setWeekMeta(extractWeekMeta(weekRes))
       setOffline(false)
       const end = weekRes?.week_end || ''
       setHorizonPartial(!end || end < addDays(today, 7))
     } else {
       setWeekEvents([])
+      setWeekMeta({ footprints: [], warnings: [] })
       setOffline(true)
       setHorizonPartial(true)
     }
     return weekRes
+  }
+
+  async function loadWeekSummary() {
+    const payload = await fetchWeekSummary({ start: weekStart })
+    setWeekSummaryLive(payload?.missing ? null : payload)
+  }
+
+  async function loadQuota() {
+    const payload = await fetchQuotaStatus()
+    setQuotaStatus(normalizeQuotaStatus(payload))
   }
 
   async function loadWishes() {
@@ -273,10 +308,13 @@ export default function HyCity() {
       loadWishes(),
       loadLifeLogs(),
       loadDigests(today),
+      loadWeekSummary(),
+      loadQuota(),
     ]).then(([weekRes, actRes]) => {
       if (!alive) return
       if (weekRes.status !== 'fulfilled') {
         setWeekEvents([])
+        setWeekMeta({ footprints: [], warnings: [] })
         setOffline(true)
         setHorizonPartial(true)
       }
@@ -399,7 +437,6 @@ export default function HyCity() {
   )
   const todayRhythm = useMemo(() => dayRhythm(dayEvents), [dayEvents])
   const weekBal = useMemo(() => weekBalance(weekDayRows), [weekDayRows])
-  const weekLine = weekRhythmLine(weekBal)
   const next7Bars = useMemo(
     () => domainHours(weekEvents, drafts, { dates: Array.from({ length: 7 }, (_, i) => addDays(today, i)) }),
     [weekEvents, drafts, today],
@@ -408,6 +445,28 @@ export default function HyCity() {
     const coveredUntil = horizonPartial ? weekDays[6] : addDays(today, 7)
     return nextSevenHighlights(withoutEmptySlots(weekEvents), today, { coveredUntil: horizonPartial ? weekDays[6] : coveredUntil })
   }, [weekEvents, today, horizonPartial])
+  const weekSummary = useMemo(() => normalizeWeekSummary(weekSummaryLive, {
+    weekStart,
+    weekDays,
+    weekEvents,
+    lifeLogs,
+    nextWeekRows: weekHighlightRows.rows,
+    nextWeekNote: weekHighlightRows.note,
+  }), [weekSummaryLive, weekStart, weekDays, weekEvents, lifeLogs, weekHighlightRows])
+  const weekFootprints = useMemo(
+    () => mergeFootprints(weekSummary.footprints, weekMeta.footprints),
+    [weekSummary, weekMeta],
+  )
+  const replayDay = weekDays[replayDayIndex(replay.progress, weekDays.length)] || weekDays[0]
+  const replayFootprint = weekFootprints.find(row => row.date === replayDay) || null
+  const replayLabel = replayCaption({
+    day: replayDay,
+    footprint: replayFootprint,
+    fallbackHighlight: weekDayRows[weekDays.indexOf(replayDay)]
+      ? (highlightEvents(weekDayRows[weekDays.indexOf(replayDay)]).filter(e => !e.allDay)[0]?.title || '')
+      : '',
+  })
+  const calOverview = useMemo(() => weekOverviewDays(weekDays, dayRows), [weekDays, weekEvents, drafts])
   const rhythmGaps = useMemo(() => weekRhythmGaps(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const facetCounts = useMemo(() => weekFacetCounts(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
   const weekGaps = useMemo(
@@ -429,6 +488,11 @@ export default function HyCity() {
     })
     return next
   }, [calGaps, wishes, rhythmGaps, facetCounts, recsLive])
+  const calDayTimeline = useMemo(() => buildVerticalTimeline({
+    events: dayEvents,
+    gaps: gaps.filter(g => !skippedGaps.includes(g.id)),
+    recByGapId,
+  }), [dayEvents, gaps, skippedGaps, recByGapId])
   const recOrder = calGaps.map(g => g.id)
   const pendingIds = pendingRecIds(recOrder, recState)
   const visiblePendingId = pendingIds.find(id => {
@@ -466,9 +530,10 @@ export default function HyCity() {
   useEffect(() => {
     if (!replay.playing || replay.paused) return
     let raf
-    let t0 = performance.now() - replay.progress * 5000
+    const duration = replayDurationMs(7)
+    let t0 = performance.now() - replay.progress * duration
     const tick = now => {
-      const p = Math.min(1, (now - t0) / 5000)
+      const p = Math.min(1, (now - t0) / duration)
       setReplay(r => ({ ...r, progress: p, playing: p < 1, paused: false }))
       if (p < 1) raf = requestAnimationFrame(tick)
     }
@@ -494,6 +559,8 @@ export default function HyCity() {
         loadWishes(),
         loadLifeLogs(),
         loadDigests(pickedDate),
+        loadWeekSummary(),
+        loadQuota(),
       ])
     } finally {
       setLoading(false)
@@ -778,8 +845,6 @@ export default function HyCity() {
         weekReplayPath={weekReplayPath}
         replay={replay}
         setReplay={setReplay}
-        weekLine={weekLine}
-        weekHighlightRows={weekHighlightRows}
         rhythmGaps={rhythmGaps}
         rowsOnDate={dayRows}
         approveDraft={approveDraft}
@@ -795,6 +860,12 @@ export default function HyCity() {
         persistWish={persistWish}
         postNote={postNote}
         miniChatProps={miniChatProps}
+        quotaStatus={quotaStatus}
+        weekSummary={weekSummary}
+        weekFootprints={weekFootprints}
+        replayLabel={replayLabel}
+        calDayOpen={calDayOpen}
+        setCalDayOpen={setCalDayOpen}
       />
     )
   }
@@ -821,6 +892,7 @@ export default function HyCity() {
           )}
         </div>
         <div className="hc-status-right">
+          <WeekBattery variant="city" status={quotaStatus} />
           <span className="hc-weatherpill">新竹 {weather.temp != null ? `${Math.round(weather.temp)}°` : '—'} · {weather.label}</span>
           {season && <span className="hc-festpill">{season}</span>}
           <button type="button" className="hc-btn" onClick={refreshAll}>重新整理</button>
@@ -969,6 +1041,7 @@ export default function HyCity() {
               walking={false}
               onPickLandmark={id => { setSelectedLm(id) }}
             />
+            <p className="hc-replaycap" role="status">{replay.playing || replay.paused || replay.progress > 0 ? replayLabel.line : '按重播，依序看每天足跡。'}</p>
             <div className="hc-replaybar">
               <button
                 type="button"
@@ -977,23 +1050,60 @@ export default function HyCity() {
                   ? { ...r, paused: true }
                   : { playing: true, paused: false, progress: r.progress >= 1 ? 0 : r.progress })}
               >
-                {replay.playing && !replay.paused ? '暫停' : '▶ 重播本週'}
+                {replay.playing && !replay.paused ? '暫停' : (replay.paused ? '繼續' : '▶ 重播本週')}
               </button>
+              {weekDays.map(day => (
+                <button
+                  key={day}
+                  type="button"
+                  className={'hc-btn' + ((weekPickedDay || replayDay) === day ? ' is-primary' : '')}
+                  onClick={() => jumpReplayDay(day)}
+                >
+                  週{WEEKDAY[weekdayUtc(day)]}
+                </button>
+              ))}
             </div>
           </section>
           <div className="hc-panel">
             <section className="hc-card">
-              <h2 className="hc-title">本週節奏一句總評</h2>
-              <p className="hc-rhythmline">{weekLine}</p>
+              <h2 className="hc-title">能力提升</h2>
+              <p className="hc-rhythmline">{weekSummary.capability_growth.summary}</p>
+              <ul className="hc-next7">
+                {(weekSummary.capability_growth.items || []).slice(0, 4).map(item => (
+                  <li key={`${item.date}-${item.title}`}><b>{item.weekday_label} {String(item.date || '').slice(5)}</b><span>{item.title}</span></li>
+                ))}
+              </ul>
             </section>
             <section className="hc-card">
-              <h2 className="hc-title">未來七天重點</h2>
-              {weekHighlightRows.note && <p className="hy-note">{weekHighlightRows.note}</p>}
-              {weekHighlightRows.rows.length === 0 && <p className="hy-note">未來七天還沒有特別行程。</p>}
+              <h2 className="hc-title">體驗提升</h2>
+              <p className="hc-rhythmline">{weekSummary.experience_growth.summary}</p>
               <ul className="hc-next7">
-                {weekHighlightRows.rows.map(row => (
+                {(weekSummary.experience_growth.items || []).slice(0, 4).map(item => (
+                  <li key={`${item.date}-${item.title}`}><b>{item.weekday_label} {String(item.date || '').slice(5)}</b><span>{item.title}</span></li>
+                ))}
+              </ul>
+            </section>
+            <section className="hc-card">
+              <h2 className="hc-title">時間分配</h2>
+              <p className="hc-rhythmline">{weekSummary.time_distribution.summary}</p>
+              <div className="hc-domainbars">
+                {(weekSummary.time_distribution.buckets || []).map(bucket => (
+                  <div key={bucket.domain} className="hc-domainbar">
+                    <span>{bucket.label}</span>
+                    <i><b style={{ width: `${Math.max(4, bucket.pct || 0)}%` }} /></i>
+                    <em>{bucket.count} 件 · {bucket.hours}h</em>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section className="hc-card">
+              <h2 className="hc-title">下週重點</h2>
+              {weekSummary.next_week.note && <p className="hy-note">{weekSummary.next_week.note}</p>}
+              {(weekSummary.next_week.rows || []).length === 0 && !weekSummary.next_week.note && <p className="hy-note">下週還沒有特別行程。</p>}
+              <ul className="hc-next7">
+                {(weekSummary.next_week.rows || []).map(row => (
                   <li key={row.id || `${row.date}-${row.start}-${row.title}`}>
-                    <b>{row.date.slice(5)} {row.start}</b>
+                    <b>{String(row.date || '').slice(5)} {row.start || ''}</b>
                     <span>{row.title}</span>
                   </li>
                 ))}
@@ -1019,40 +1129,87 @@ export default function HyCity() {
           <section className="hc-card">
             <div className="hc-calrange" role="tablist" aria-label="行事曆區間">
               {CAL_RANGES.map(r => (
-                <button key={r.id} type="button" className={calRange === r.id ? 'is-on' : ''} onClick={() => setCalRange(r.id)}>{r.label}</button>
+                <button key={r.id} type="button" className={calRange === r.id ? 'is-on' : ''} onClick={() => { setCalRange(r.id); setCalDayOpen(false) }}>{r.label}</button>
               ))}
             </div>
-            <div className="hc-cal-grid">
-              <div className="hc-cal-h" />
-              {calDays.map(day => <div key={day} className="hc-cal-h">週{WEEKDAY[weekdayUtc(day)]} {day.slice(8)}</div>)}
-              {HOURS.map(hour => (
-                <CalendarRow
-                  key={hour}
-                  hour={hour}
-                  days={calDays}
-                  weekEvents={weekEvents}
-                  drafts={drafts}
-                  wishes={wishes}
-                  recByGapId={recByGapId}
-                  skippedGaps={skippedGaps}
-                  recState={recState}
-                  selectedRecId={selectedRecId}
-                  primaryMap={primaryMap}
-                  openConflict={openConflict}
-                  today={today}
-                  hm={hm}
-                  recLabel={recSource.label}
-                  blankEvenings={blankEvenings}
-                  onToggleConflict={id => setOpenConflict(v => v === id ? null : id)}
-                  onPickPrimary={(cluster, eventId) => {
-                    const key = clusterKey(cluster)
-                    setPrimaryMap(savePrimaryChoice(store(), key, eventId))
-                  }}
-                  onOpenRec={id => { setOpenRec(id); setSuggestOpen(false); setMode('calendar') }}
-                  onDropWish={(day, gap, wish) => { setPickedDate(day); draftSuggest(wish, gap, day) }}
-                />
-              ))}
-            </div>
+            {!calDayOpen && (
+              <div className="hc-weekoverview" aria-label="本週七天全貌">
+                <p className="hc-title" style={{ gridColumn: '1 / -1' }}>本週 7 天全貌</p>
+                {(calRange === 'week' ? calOverview : weekOverviewDays(calDays, dayRows)).map(day => (
+                  <button
+                    key={day.date}
+                    type="button"
+                    className={'hc-weekoverview-day' + (day.date === today ? ' is-today' : '')}
+                    onClick={() => { setPickedDate(day.date); setCalDayOpen(true) }}
+                  >
+                    <b>週{weekdayLabel(day.date)} {day.date.slice(8)}</b>
+                    <span className="hc-m-dots">{day.domains.map(id => <i key={id} data-d={id} />)}</span>
+                    {day.highlights.length
+                      ? day.highlights.map(item => <small key={item.id || item.title}>{item.start} {item.title}</small>)
+                      : <small>這天行程較少</small>}
+                  </button>
+                ))}
+              </div>
+            )}
+            {calDayOpen && (
+              <>
+                <div className="hc-caldayhead">
+                  <button type="button" className="hc-btn" onClick={() => setCalDayOpen(false)}>返回 7 天全貌</button>
+                  <h2 className="hc-title">{formatMdWeek(pickedDate)} 明細</h2>
+                </div>
+                <div className="hc-cal-grid is-day">
+                  <div className="hc-cal-h" />
+                  <div className="hc-cal-h">週{WEEKDAY[weekdayUtc(pickedDate)]} {pickedDate.slice(8)}</div>
+                  {HOURS.map(hour => (
+                    <CalendarRow
+                      key={hour}
+                      hour={hour}
+                      days={[pickedDate]}
+                      weekEvents={weekEvents}
+                      drafts={drafts}
+                      wishes={wishes}
+                      recByGapId={recByGapId}
+                      skippedGaps={skippedGaps}
+                      recState={recState}
+                      selectedRecId={selectedRecId}
+                      primaryMap={primaryMap}
+                      openConflict={openConflict}
+                      today={today}
+                      hm={hm}
+                      recLabel={recSource.label}
+                      blankEvenings={blankEvenings}
+                      onToggleConflict={id => setOpenConflict(v => v === id ? null : id)}
+                      onPickPrimary={(cluster, eventId) => {
+                        const key = clusterKey(cluster)
+                        setPrimaryMap(savePrimaryChoice(store(), key, eventId))
+                      }}
+                      onOpenRec={id => { setOpenRec(id); setSuggestOpen(false); setMode('calendar') }}
+                      onDropWish={(day, gap, wish) => { setPickedDate(day); draftSuggest(wish, gap, day) }}
+                    />
+                  ))}
+                </div>
+                <div className="hc-m-tl hc-caldaylist">
+                  {calDayTimeline.map(row => (
+                    row.type === 'event' ? (
+                      <article key={row.id} className="hc-m-tlitem">
+                        <time>{row.start}</time>
+                        <i className="hc-m-bar" data-d={row.domain} />
+                        <div><b>{row.title}</b></div>
+                      </article>
+                    ) : (
+                      <article key={row.id} className="hc-m-tlitem is-gap">
+                        <time>{row.start}</time>
+                        <i className="hc-m-bar" data-d="personal" />
+                        <div>
+                          <b>{row.rec?.title || `空檔 ${row.hours}h`}</b>
+                          <button type="button" className="hc-btn is-primary" onClick={() => row.gap && agreeRec(pickedDate, row.gap, row.rec || { title: '留一段空白', minutes: 45, landmark: 'park' })}>同意這段推薦</button>
+                        </div>
+                      </article>
+                    )
+                  ))}
+                </div>
+              </>
+            )}
           </section>
           <aside className="hc-panel hc-wishpane">
             <section className="hc-card hc-recdetail">
