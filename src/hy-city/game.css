@@ -46,3 +46,14 @@
 
 .hc5-page *{box-sizing:border-box}
 .hc5-page select{color-scheme:light}.hc5-page select option{background:#fffdf4;color:#3e4537}
+
+/* Keep the mobile wish/dialog within the first viewport where possible. */
+@media(max-width:767px){
+ .hc5-dialog-cast .hc5-island-portrait{width:52px!important;height:52px!important}
+ .hc5-dialog .hc5-speech{min-height:54px;padding:8px 11px}
+ .hc5-dialog .hc5-quick{margin:6px 0}
+ .hc5-timeline{padding:8px 9px}
+ .hc5-page .hc5-wish{margin-top:5px}
+ .hc5-page .hc5-modal .hc5-quest-tabs button{min-height:44px}
+}
+.hc5-action .hc5-text-button{margin-right:12px}
