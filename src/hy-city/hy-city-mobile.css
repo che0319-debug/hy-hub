@@ -8,7 +8,7 @@
 }
 .hc-page.is-mobile img,.hc-page.is-mobile svg{max-width:100%}
 .hc-m-head{display:flex; flex-direction:column; gap:6px}
-.hc-m-row1,.hc-m-row2{display:flex; align-items:center; gap:6px; min-width:0}
+.hc-m-row1,.hc-m-row2{display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap}
 .hc-m-date{font-size:17px; font-weight:700; white-space:nowrap}
 .hc-m-weather{
   display:inline-flex; align-items:center; min-height:28px; padding:0 10px; border-radius:999px;
@@ -33,8 +33,12 @@
 .hc-m-chip.is-on{background:var(--hc-sage); border-color:var(--hc-sage); color:#fff}
 .hc-m-map{position:relative}
 .hc-page.is-mobile .hc-map{
-  aspect-ratio:5/4; max-height:240px; border-radius:14px;
+  aspect-ratio:5/4; max-height:280px; border-radius:14px;
 }
+.hc-page.is-mobile{
+  padding-bottom:calc(120px + env(safe-area-inset-bottom));
+}
+.hc-page.is-mobile .hc-m-quick{display:none}
 .hc-page.is-mobile .hc-map-base,.hc-page.is-mobile .hc-map-art{
   object-fit:cover; object-position:50% 42%;
 }
@@ -204,6 +208,8 @@
 }
 .hc-m-status{margin:0; font-size:12px; color:#8A5A20}
 .hc-page.is-mobile .hc-title{font-size:15px}
+.hc-page.is-mobile .hc-rpghud{min-width:96px}
+.hc-page.is-mobile .hc-diarypreview{padding:10px}
 @media (min-width:768px){
   .hc-page.is-mobile,.hc-m-tabs,.hc-m-quick,.hc-m-sheetmask{display:none}
 }

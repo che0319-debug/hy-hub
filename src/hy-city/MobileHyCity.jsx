@@ -14,13 +14,16 @@ import { heroPresence } from './presence.mjs'
 import {
   CITY_TABS, MORE_LINKS, formatMobileDate,
 } from './mobileHome.mjs'
-import { latestOpenWishes, pickBotSaid } from './mobileAdventure.mjs'
+import { pickBotSaid } from './mobileAdventure.mjs'
 import { pickDayKeyNodes } from './dayFocus.mjs'
 import { replayCaption } from './weekReplay.mjs'
 import { footprintForDay } from './weekSummary.mjs'
 import WeekBattery from './WeekBattery'
 import WeekTimeGrid from './WeekTimeGrid'
 import { GrowthMetrics, TimeMetrics } from './WeekMetrics'
+import RpgHud from './RpgHud'
+import DiaryCard from './DiaryCard'
+import SideQuestList from './SideQuestList'
 import {
   CAL_FILTERS, buildVerticalTimeline, eventsAtLandmark,
   filterEventsByDomain, mondayWeekDays, shiftWeek, weekdayLabel,
@@ -43,18 +46,16 @@ export default function MobileHyCity(props) {
     approveDraft, approveBusy, approveError, approveSuccess,
     onConfirmApprove, onCancelApprove, onOpenApprove,
     onPickLandmark, onPickBot, onPickPing,
-    persistWish, postNote,
     miniChatProps,
     quotaStatus, weekSummary, weekFootprints, replayLabel,
     calDayOpen, setCalDayOpen,
     replayDay, onJumpReplayDay,
+    npcStage, rpgState, diary, onOpenDiary, onToggleQuest, onPickEgg, overlays,
   } = props
 
   const [moreOpen, setMoreOpen] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [landmarkOpen, setLandmarkOpen] = useState(null)
-  const [quick, setQuick] = useState('')
-  const [quickStatus, setQuickStatus] = useState('')
   const [domainFilter, setDomainFilter] = useState('all')
   const [calAnchor, setCalAnchor] = useState(today)
   const [weekPicked, setWeekPicked] = useState(today)
@@ -77,7 +78,6 @@ export default function MobileHyCity(props) {
     : weekPicked
   const briefLines = briefView?.source === 'live' ? (briefView.lines || []) : []
   const botSaid = pickBotSaid({ bubbles: chatBubbles, briefLines, activity, limit: 2 })
-  const openWishes = latestOpenWishes(wishes, 2)
   const presence = heroPresence(dayHero)
   const dayResidentIds = useMemo(() => pickVisibleMapBots({
     events: timelineEvents,
@@ -123,26 +123,6 @@ export default function MobileHyCity(props) {
     setPickedDate(prev => prev || today)
   }, [mode, calDayOpen, today, setPickedDate])
 
-  async function submitQuick(kind) {
-    const text = quick.trim()
-    if (!text) {
-      setQuickStatus('先寫一句再送出。')
-      return
-    }
-    try {
-      if (kind === 'note') {
-        await postNote(text)
-        setQuickStatus('已記下這句感想。')
-      } else {
-        await persistWish({ title: text, minutes: 45, landmark: selectedLm })
-        setQuickStatus(wishOffline ? '已存在本機許願清單。' : '已加入許願。')
-      }
-      setQuick('')
-    } catch (err) {
-      setQuickStatus(err?.message || '寫入失敗，請稍後再試。')
-    }
-  }
-
   function openGapApprove(gap, rec) {
     if (!gap || !rec) return
     onOpenApprove(gap.date || pickedDate, gap, rec)
@@ -174,6 +154,7 @@ export default function MobileHyCity(props) {
             <div className="hc-m-row1">
               <time className="hc-m-date">{formatMobileDate(pickedDate)}</time>
               <WeekBattery variant="city" status={quotaStatus} />
+              <RpgHud rpg={rpgState} />
               <button type="button" className="hc-m-refresh" onClick={refreshAll} aria-label="重新整理">重整</button>
             </div>
             <div className="hc-m-row2" aria-label="今日四領域與留白">
@@ -209,14 +190,18 @@ export default function MobileHyCity(props) {
               selected={selectedLm}
               pingIds={pingIds}
               expression={mood.expression}
-              walking={pickedDate === today && presence.moving}
+              walking={!!dayHero?.moving || (pickedDate === today && presence.moving)}
               mapKind="day"
               mapDate={pickedDate}
               visitedIds={dayVisited}
               locationCapsule={presence.capsule}
               residentIds={dayResidentIds}
+              npcs={npcStage?.npcs}
+              worldState={rpgState?.world_state}
+              easterEggs={rpgState?.easter_eggs}
+              onPickEgg={onPickEgg}
               mobileMap
-              onPickLandmark={id => { onPickLandmark(id); setLandmarkOpen(id) }}
+              onPickLandmark={id => { onPickLandmark(id); window.setTimeout(() => setLandmarkOpen(id), 1500) }}
               onPickBot={onPickBot}
               onPickPing={onPickPing}
             />
@@ -245,6 +230,8 @@ export default function MobileHyCity(props) {
             </div>
           </section>
 
+          <DiaryCard diary={diary} onOpen={onOpenDiary} />
+
           <section className="hc-card hc-m-brief">
             <div className="hy-card-head">
               <h2 className="hc-title">今日 3 行小報 · 真實日記</h2>
@@ -270,17 +257,15 @@ export default function MobileHyCity(props) {
               </div>
               <button type="button" className="hc-btn hc-m-morelink" onClick={() => setChatOpen(true)}>展開對話</button>
             </section>
-            <section className="hc-card">
-              <h2 className="hc-title">待排許願</h2>
-              {openWishes.length === 0 && <p className="hc-m-empty">還沒有待排許願。</p>}
-              {openWishes.map(wish => (
-                <div key={wish.id || wish.title} className="hc-m-wish">
-                  <p>{wish.title}</p>
-                  <button type="button" className="hc-btn is-primary" onClick={() => openWishApprove(wish)}>+ 排入</button>
-                </div>
-              ))}
+            <div>
+              <SideQuestList
+                wishes={wishes}
+                wishOffline={wishOffline}
+                onToggle={onToggleQuest}
+                onSchedule={openWishApprove}
+              />
               <button type="button" className="hc-btn hc-m-morelink" onClick={() => setMoreOpen(true)}>查看全部</button>
-            </section>
+            </div>
           </div>
         </>
       )}
@@ -478,22 +463,7 @@ export default function MobileHyCity(props) {
         </>
       )}
 
-      {mode === 'day' && (
-        <form
-          className="hc-m-quick"
-          onSubmit={e => { e.preventDefault(); submitQuick('note') }}
-        >
-          <input
-            value={quick}
-            onChange={e => setQuick(e.target.value)}
-            placeholder="隨手記一句..."
-            aria-label="隨手記一句"
-          />
-          <button type="button" className="hc-btn is-primary" onClick={() => submitQuick('note')}>記感想</button>
-          <button type="button" className="hc-btn" onClick={() => submitQuick('wish')}>加許願</button>
-        </form>
-      )}
-      {quickStatus && mode === 'day' && <p className="hc-toast" role="status">{quickStatus}</p>}
+      {mode === 'day' && overlays}
 
       <nav className="hc-m-tabs" aria-label="HY City 手機導覽">
         {CITY_TABS.map(tab => (

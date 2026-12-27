@@ -6,16 +6,23 @@ import {
   deleteWishlistApi,
   fetchDailyBriefApi,
   fetchDailyMapUrl as fetchDailyMapUrlApi,
+  fetchDiaryApi,
   fetchLifeLogApi,
+  fetchNpcStageApi,
   fetchQuotaStatusApi,
   fetchRecommendationsApi,
+  fetchRpgStateApi,
   fetchWeekScheduleApi,
   fetchWeekSummaryApi,
   fetchWeeklyMapUrl as fetchWeeklyMapUrlApi,
   fetchWishlistApi,
   patchWishlistApi,
   postCalendarApproveApi,
+  postCityMediaApi,
+  postClaimEggApi,
+  postDiaryApi,
   postLifeLogApi,
+  postLifeLogTranscribeApi,
   postWishlistApi,
 } from './hy-city/cityApi.mjs'
 
@@ -401,6 +408,34 @@ export async function fetchDailyMapUrl(date) {
 
 export async function fetchWeeklyMapUrl(week) {
   return fetchWeeklyMapUrlApi(week, cityCtx())
+}
+
+export async function fetchNpcStage(opts = {}) {
+  return fetchNpcStageApi(opts, cityCtx())
+}
+
+export async function fetchRpgState(opts = {}) {
+  return fetchRpgStateApi(opts, cityCtx())
+}
+
+export async function postClaimEgg(payload) {
+  return postClaimEggApi(payload, cityCtx())
+}
+
+export async function fetchDiary(opts = {}) {
+  return fetchDiaryApi(opts, cityCtx())
+}
+
+export async function postDiary(payload) {
+  return postDiaryApi(payload, cityCtx())
+}
+
+export async function postCityMedia(payload) {
+  return postCityMediaApi(payload, cityCtx())
+}
+
+export async function postLifeLogTranscribe(payload) {
+  return postLifeLogTranscribeApi(payload, cityCtx())
 }
 
 export async function fetchMobileState() {

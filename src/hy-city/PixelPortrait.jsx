@@ -1,8 +1,10 @@
 import { avatarUrl } from '../botRoster'
 import { botColor, personById } from './cast.mjs'
 import { EXPRESSION_LABEL } from './mood.mjs'
+import { NPC_MOOD_LABEL, NPC_MOOD_SHORT } from './npcStage.mjs'
 
-const EXPR_SHORT = { happy: '開', focus: '專', busy: '忙', idle: '閒' }
+const EXPR_SHORT = { happy: '開', focus: '專', busy: '忙', idle: '閒', ...NPC_MOOD_SHORT }
+const EXPR_LABEL = { ...EXPRESSION_LABEL, ...NPC_MOOD_LABEL }
 
 export default function PixelPortrait({
   id, name, size = 48, expression = 'happy', umbrella = false, selected = false, ping = false,
@@ -22,8 +24,8 @@ export default function PixelPortrait({
     >
       <img src={avatarUrl(id)} alt="" width={size} height={size} />
       {showExpr && (
-        <i className="hc-expr" data-e={expression} aria-label={EXPRESSION_LABEL[expression] || '開心'}>
-          {compact ? (EXPR_SHORT[expression] || '開') : (EXPRESSION_LABEL[expression] || '開心')}
+        <i className="hc-expr" data-e={expression} aria-label={EXPR_LABEL[expression] || '開心'}>
+          {compact ? (EXPR_SHORT[expression] || '開') : (EXPR_LABEL[expression] || '開心')}
         </i>
       )}
       {umbrella && <i className="hc-umbrella" aria-hidden="true" />}
