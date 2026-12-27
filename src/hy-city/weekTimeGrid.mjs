@@ -28,11 +28,11 @@ export function eventBlockStyle(ev) {
   let end = clampMin(ev?.end, start + 60)
   if (end <= start) end = start + 30
   const clippedStart = Math.max(GRID_START_MIN, Math.min(GRID_END_MIN, start))
-  const clippedEnd = Math.max(clippedStart + 15, Math.min(GRID_END_MIN, end))
+  const clippedEnd = Math.max(clippedStart, Math.min(GRID_END_MIN, end))
   const span = GRID_END_MIN - GRID_START_MIN
   return {
     top: `${((clippedStart - GRID_START_MIN) / span) * 100}%`,
-    height: `${Math.max(4.2, ((clippedEnd - clippedStart) / span) * 100)}%`,
+    height: `${((clippedEnd - clippedStart) / span) * 100}%`,
   }
 }
 
@@ -45,6 +45,7 @@ export function layoutDayBlocks(events = []) {
       if (end <= start) end = start + 30
       return { ev, start, end }
     })
+    .filter(row => row.end > GRID_START_MIN && row.start < GRID_END_MIN)
     .sort((a, b) => a.start - b.start || a.end - b.end)
 
   const placed = []

@@ -3,7 +3,7 @@ import { weekdayUtc } from './time.mjs'
 
 export const MOBILE_MAX = 767
 export const CITY_TABS = [
-  { id: 'day', label: '日景' },
+  { id: 'day', label: '本日' },
   { id: 'week', label: '本週' },
   { id: 'calendar', label: '行事曆' },
 ]

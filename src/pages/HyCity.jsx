@@ -1,1677 +1,356 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { BookOpen, CalendarDays, Camera, ChevronLeft, ChevronRight, Compass, MapPin, MessageCircle, Mic, Pencil, RefreshCw, ScrollText, Sparkles, Sun, X } from 'lucide-react'
 import '../hy-city/hy-city.css'
+import '../hy-city/game.css'
 import {
-  deleteWishlist, fetchDailyBrief, fetchDiary, fetchIslandActivity, fetchLifeLog,
-  fetchNpcStage, fetchQuotaStatus, fetchRecommendations, fetchRpgState, fetchWeekSchedule, fetchWeekSummary, fetchWishlist,
-  patchWishlist, postCalendarApprove, postCityMedia, postClaimEgg, postDiary, postLifeLog, postLifeLogTranscribe, postWishlist,
+  fetchWeekSchedule, fetchIslandActivity, fetchLifeLog, fetchNpcStage, fetchRpgState, fetchDiary,
+  fetchQuotaStatus, fetchRecommendations, fetchDailyBrief, fetchWishlist, patchWishlist,
+  postWishlist, deleteWishlist, postLifeLog, postCityMedia, postLifeLogTranscribe, postCalendarApprove, postClaimEgg,
 } from '../api'
+import { authHeaders } from '../auth'
+import { fetchCityMediaBlob } from '../hy-city/cityApi.mjs'
 import CityMap from '../hy-city/CityMap'
-import PixelPortrait, { BotBadge, PlaceIcon } from '../hy-city/PixelPortrait'
-import AdventureTimeline from '../hy-city/AdventureTimeline'
-import MiniChat from '../hy-city/MiniChat'
-import ApproveDialog from '../hy-city/ApproveDialog'
-import { personById } from '../hy-city/cast.mjs'
-import { HEAL_CARDS, landmarkById } from '../hy-city/landmarks.mjs'
-import { findExploreGaps, findNightRest } from '../hy-city/gaps.mjs'
-import {
-  eventsOn, heroAt, mergeDraftsIntoDay, normalizeWeekPayload,
-} from '../hy-city/schedule.mjs'
-import {
-  addDraft, addWish, autoReturnUnfinished, completeDraft,
-  gentleSkipNote, loadDayLog, loadDrafts, loadWishlist, matchWishToGap,
-  removeWish, returnDraftToWishlist, saveDayLog, touchBot, touchLandmark,
-} from '../hy-city/wishlist.mjs'
-import { detectFestival } from '../hy-city/festivals.mjs'
-import { loadHsinchuWeather, fallbackWeather } from '../hy-city/weather.mjs'
-import { heroMood } from '../hy-city/mood.mjs'
-import { buildDailyRecap } from '../hy-city/recap.mjs'
-import {
-  botTalk, cityActivityFromPayload, emptyActivity, nearbyBots, pickMapPings, pingBotForLandmark,
-} from '../hy-city/activity.mjs'
-import { countLifeDomains, highlightEvents, withoutEmptySlots } from '../hy-city/filters.mjs'
-import {
-  clusterKey, clusterOverlaps, loadPrimaryMap, pickPrimaryEvent, savePrimaryChoice,
-} from '../hy-city/conflicts.mjs'
-import { assignGapRecommendations, dayTheme, nextSevenHighlights, weekFacetCounts, weekRhythmGaps } from '../hy-city/weekTheme.mjs'
-import {
-  buildRecDetail, loadRecState, markRecAgreed, markRecCancelled, nextPendingId,
-  pendingRecIds, recStatus, saveRecSuggestion,
-} from '../hy-city/recReview.mjs'
-import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiYmd, weekStartMonday, weekdayUtc } from '../hy-city/time.mjs'
-import {
-  heatEdges, longestStaySpot, mapHeroSpot, stayNote,
-  trailSpotStops, trailSpots, visitedSpotIds,
-} from '../hy-city/scenes.mjs'
-import {
-  dayHasConflict, dayRhythm, domainHours, formatHours, isFutureGap, weekBalance,
-} from '../hy-city/lifeStats.mjs'
-import {
-  LIFE_LOG_POLL_MS, applyLifeLogDelta, buildBlankEveningPayload, buildUserNotePayload,
-  fuseTimelineEvents, latestLifeLogStamp, lifeLogHeat, lifeLogsOn, mergeHeat, normalizeLifeLogPayload,
-} from '../hy-city/lifeLog.mjs'
-import { briefLinesFromPayload, pickDigestView, pickRecSource, recsFromPayload } from '../hy-city/digest.mjs'
-import { visibleWishes, wishFromRemote, wishToRemote } from '../hy-city/wishlistRemote.mjs'
-import { approveRequestBody, buildApproveDraft } from '../hy-city/calendarApprove.mjs'
-import {
-  buildMiniChatBubbles, cacheShortAnswer, chipNeedsText, isCacheQuestion,
-} from '../hy-city/miniChat.mjs'
-import MobileHyCity from '../hy-city/MobileHyCity'
-import useMobileViewport from '../hy-city/useMobileViewport'
-import { cityTabPath, parseCityTab } from '../hy-city/mobileHome.mjs'
-import WeekBattery from '../hy-city/WeekBattery'
-import { fallbackQuotaStatus, normalizeQuotaStatus } from '../hy-city/quota.mjs'
-import { extractWeekMeta, mergeFootprints, normalizeWeekSummary } from '../hy-city/weekSummary.mjs'
-import { replayDayIndex, replayDurationMs, replayProgressForDay, replayCaption } from '../hy-city/weekReplay.mjs'
-import { buildVerticalTimeline } from '../hy-city/mobileCalendar.mjs'
+import WorldAtlas from '../hy-city/WorldAtlas'
+import IslandPortrait from '../hy-city/IslandPortrait'
 import WeekTimeGrid from '../hy-city/WeekTimeGrid'
-import { GrowthMetrics, TimeMetrics } from '../hy-city/WeekMetrics'
-import RpgHud from '../hy-city/RpgHud'
-import RpgDialog from '../hy-city/RpgDialog'
+import WeekBattery from '../hy-city/WeekBattery'
+import ApproveDialog from '../hy-city/ApproveDialog'
 import FeatureCard from '../hy-city/FeatureCard'
-import DiaryCard from '../hy-city/DiaryCard'
-import SideQuestList from '../hy-city/SideQuestList'
-import LifeLogDrawer from '../hy-city/LifeLogDrawer'
-import { fallbackNpcStage, normalizeNpcStage, deepChatPath } from '../hy-city/npcStage.mjs'
-import { applyXpDelta, fallbackRpgState, markEggClaimed, normalizeRpgState, xpToastText } from '../hy-city/rpgState.mjs'
-import { diaryFullLines, diaryPhotos, fallbackDiary, normalizeDiary } from '../hy-city/diary.mjs'
-import { audioFilename, blobToBase64, photoPayloadFromFile } from '../hy-city/lifeMedia.mjs'
-import { toggleWishCompleted } from '../hy-city/wishlist.mjs'
+import { CITY_TABS, MORE_LINKS, cityTabPath, parseCityTab } from '../hy-city/mobileHome.mjs'
+import useMobileViewport from '../hy-city/useMobileViewport'
+import { addDays, formatMdWeek, hmToMin, taipeiHm, taipeiYmd, weekStartMonday } from '../hy-city/time.mjs'
+import { eventsOn, normalizeWeekPayload } from '../hy-city/schedule.mjs'
+import { withoutEmptySlots, highlightEvents } from '../hy-city/filters.mjs'
+import { landmarkById, inferLandmark } from '../hy-city/landmarks.mjs'
+import { trailSpots, mapHeroSpot } from '../hy-city/scenes.mjs'
+import { personById } from '../hy-city/cast.mjs'
+import { cityActivityFromPayload, emptyActivity, botTalk } from '../hy-city/activity.mjs'
+import { loadHsinchuWeather, fallbackWeather } from '../hy-city/weather.mjs'
+import { detectFestival } from '../hy-city/festivals.mjs'
+import { deepChatPath, fallbackNpcStage, normalizeNpcStage } from '../hy-city/npcStage.mjs'
+import { fallbackRpgState, normalizeRpgState, xpToastText } from '../hy-city/rpgState.mjs'
+import { diaryFullLines, normalizeDiary } from '../hy-city/diary.mjs'
+import { buildUserNotePayload, buildBlankEveningPayload, normalizeLifeLogPayload, applyLifeLogDelta, LIFE_LOG_POLL_MS } from '../hy-city/lifeLog.mjs'
+import { wishFromRemote, wishToRemote } from '../hy-city/wishlistRemote.mjs'
+import { loadWishlist, loadDrafts, addWish, removeWish, toggleWishCompleted } from '../hy-city/wishlist.mjs'
+import { mergeDraftsIntoDay } from '../hy-city/schedule.mjs'
+import { buildApproveDraft, approveRequestBody } from '../hy-city/calendarApprove.mjs'
+import { recsFromPayload, briefLinesFromPayload } from '../hy-city/digest.mjs'
+import { cacheShortAnswer } from '../hy-city/miniChat.mjs'
+import { blobToBase64, audioFilename, pickRecorderMime, canRecordAudio } from '../hy-city/lifeMedia.mjs'
+import {
+  GEO_CITIES, geoForCity, geoOfRecord, encodeLocatedNote, noteWithoutGeo, collectPlaces,
+  completedDate, memoryRows, EXPERIENCE_TYPES, experienceType, freeWindows, completeSchedule, canBook, timelineNodes,
+} from '../hy-city/gameRules.mjs'
 
-const MODES = [
-  { id: 'day', label: '日景' },
-  { id: 'week', label: '本週' },
-  { id: 'calendar', label: '行事曆' },
-]
-const CAL_RANGES = [
-  { id: 'next7', label: '未來 7 天' },
-  { id: 'week', label: '本週' },
-  { id: 'nextweek', label: '下週' },
-]
-const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六']
-const HOURS = Array.from({ length: 13 }, (_, i) => 9 + i)
-const SKIP_KEY = 'hy_city_gap_skip_v1'
-const BLANK_KEY = 'hy_city_blank_evening_v1'
+const apiBase = import.meta.env.VITE_API_BASE || ''
+const datesOf = start => Array.from({length:7},(_,i)=>addDays(start,i))
+const rangeLabel = start => `${formatMdWeek(start)} – ${formatMdWeek(addDays(start,6))}`
+const storage = () => {try{return window.localStorage}catch{return null}}
+const monthDay = date => String(date).slice(5).replace('-','/')
+const errText = err => err?.message || '目前無法連線，請稍後再試。'
 
-function store() {
-  try { return window.localStorage } catch { return null }
+function Modal({title,onClose,children,wide=false}) {
+  const panel=useRef(null)
+  useEffect(()=>{
+    const prior=document.activeElement
+    panel.current?.focus()
+    const key=e=>{
+      if(e.key==='Escape'){e.preventDefault();onClose()}
+      if(e.key==='Tab'){
+        const items=[...panel.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select,textarea,a[href],[tabindex="0"]')]
+        if(!items.length)return
+        const first=items[0],last=items.at(-1)
+        if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+        else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+      }
+    }
+    document.addEventListener('keydown',key)
+    return()=>{document.removeEventListener('keydown',key);prior?.focus?.()}
+  },[]) // dialog mounts once; close handlers only set state
+  return <div className="hc5-mask" onClick={onClose}><section ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={'hc5-modal'+(wide?' is-wide':'')} onClick={e=>e.stopPropagation()}>
+    <header><h2>{title}</h2><button className="hc5-icon" onClick={onClose} aria-label="關閉"><X size={20}/></button></header>{children}
+  </section></div>
 }
-
-function seasonCapsule(ymd, festival) {
-  if (festival) return festival.name
-  const month = Number(String(ymd).slice(5, 7))
-  if (month === 12 || month <= 2) return '冬季'
-  return ''
+function Photo({row}) {
+  const [src,setSrc]=useState('')
+  useEffect(()=>{
+    const id=row.media_id || String(row.photo_url||'').match(/\/api\/hy-city\/media\/([^/?]+)/)?.[1]
+    if(!id){setSrc(row.photo_url?.startsWith('https://')?row.photo_url:'');return}
+    let alive=true,url=''
+    fetchCityMediaBlob(id,{base:apiBase,headers:authHeaders()}).then(blob=>{if(alive){url=URL.createObjectURL(blob);setSrc(url)}}).catch(()=>{})
+    return()=>{alive=false;if(url)URL.revokeObjectURL(url)}
+  },[row.media_id,row.photo_url])
+  return src?<img className="hc5-memory-photo" src={src} alt={row.title||'生活照片'}/>:null
 }
-
-function loadSkip(s) {
-  try {
-    const raw = s?.getItem?.(SKIP_KEY)
-    const parsed = raw ? JSON.parse(raw) : []
-    return Array.isArray(parsed) ? parsed : []
-  } catch { return [] }
+function MemoryRows({rows}) {
+  return rows.length?<div className="hc5-memories">{rows.map(row=><article key={row.id}>
+    <Photo row={row}/><div><small>{monthDay(row.date)} {row.time||''}{geoOfRecord(row)?' · '+geoOfRecord(row).city:''}</small><b>{row.title}</b>{noteWithoutGeo(row.note)&&noteWithoutGeo(row.note)!==row.title&&<p>{noteWithoutGeo(row.note)}</p>}</div>
+  </article>)}</div>:<p className="hc5-empty">這裡還沒有紀錄。</p>
 }
-
-function saveSkip(s, ids) {
-  try { s?.setItem?.(SKIP_KEY, JSON.stringify(ids)) } catch { /* 無痕略過 */ }
+function XpBar({label,bar,icon,missing}) {
+  return <div className="hc5-xp"><span>{icon} {label}</span><b>{missing?'—':bar.value}<small>{missing?'':' / '+bar.weekly_cap}</small></b><div><i style={{width:(missing?0:bar.progress_pct)+'%'}}/></div></div>
 }
-
-function loadBlank(s) {
-  try { return JSON.parse(s?.getItem?.(BLANK_KEY) || '{}') || {} } catch { return {} }
+function Timeline({nodes,knownLocation,ready,onGap,onEvent}) {
+  return <section className="hc5-timeline hc5-panel"><div className="hc5-section-head"><h2><Sun size={17}/> 今日時間軸</h2><small>{ready?knownLocation:'行程尚未連線'}</small></div>
+    <div className="hc5-rail">{nodes.map(n=><button key={n.id} className={'hc5-node '+n.kind} onClick={()=>n.gap?onGap(n.gap):n.event?onEvent(n.event):null} disabled={!n.gap&&!n.event} title={n.event?.title||n.label}>
+      <span>{n.time}</span><i>{n.kind==='now'?<MapPin size={17}/>:n.kind==='free'?'?':''}</i><b>{n.label}</b>
+    </button>)}</div>
+  </section>
 }
-
-function saveBlank(s, map) {
-  try { s?.setItem?.(BLANK_KEY, JSON.stringify(map || {})) } catch { /* 無痕略過 */ }
-}
-
-function visibleRows(events, drafts, ymd) {
-  return withoutEmptySlots(mergeDraftsIntoDay(eventsOn(events, ymd), drafts, ymd))
-}
-
-function calendarDays(range, today, weekStart) {
-  if (range === 'week') return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-  if (range === 'nextweek') return Array.from({ length: 7 }, (_, i) => addDays(weekStart, 7 + i))
-  return Array.from({ length: 7 }, (_, i) => addDays(today, i))
+function RecordForm({date,today,weekStart,initialKind,onSave,onClose}) {
+  const [day,setDay]=useState(date),[text,setText]=useState(''),[place,setPlace]=useState(''),[country,setCountry]=useState(''),[city,setCity]=useState(''),[lat,setLat]=useState(''),[lng,setLng]=useState(''),[mood,setMood]=useState('')
+  const uploadedRef=useRef(null)
+  const [photo,setPhoto]=useState(null),[busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[status,setStatus]=useState('')
+  const fileRef=useRef(null),recordRef=useRef(null),streamRef=useRef(null),alive=useRef(true),requestRef=useRef(false),dedupe=useRef(globalThis.crypto?.randomUUID?.()||String(Date.now()))
+  const [preview,setPreview]=useState('')
+  useEffect(()=>{if(!photo){setPreview('');return}const url=URL.createObjectURL(photo);setPreview(url);return()=>URL.revokeObjectURL(url)},[photo])
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(recordRef.current?.state==='recording')recordRef.current.stop();streamRef.current?.getTracks().forEach(t=>t.stop())}},[])
+  useEffect(()=>{if(initialKind==='photo')fileRef.current?.focus()},[initialKind])
+  const geo=place==='custom'&&country.trim()&&city.trim()&&lat.trim()&&lng.trim()&&Number.isFinite(+lat)&&Number.isFinite(+lng)&&Math.abs(+lat)<=90&&Math.abs(+lng)<=180&&!/[\/＠@〕]/.test(country+city)
+    ? {country:country.trim(),city:city.trim(),lat:+(+lat).toFixed(4),lng:+(+lng).toFixed(4)}:geoForCity(place)
+  const encoded=encodeLocatedNote(text,geo)
+  async function toggleRecord(){
+    if(recording){recordRef.current?.stop();setRecording(false);return}
+    if(requestRef.current)return
+    if(!canRecordAudio()){setStatus('瀏覽器不支援錄音，請改用文字。');return}
+    requestRef.current=true
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});if(!alive.current){stream.getTracks().forEach(t=>t.stop());return}
+      streamRef.current=stream
+      const mime=pickRecorderMime(),rec=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream),chunks=[]
+      rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)}
+      rec.onstop=async()=>{
+        stream.getTracks().forEach(t=>t.stop())
+        if(!alive.current)return
+        setBusy(true);setStatus('正在轉寫語音…')
+        try{const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});const result=await postLifeLogTranscribe({audio_base64:await blobToBase64(blob),filename:audioFilename(blob.type),content_type:blob.type});if(alive.current){setText(v=>(v?v+' ':'')+(result.text||''));setStatus(result.text?'語音已轉為文字，請確認後儲存。':'未辨識到文字。')}}
+        catch(e){if(alive.current)setStatus(errText(e))}
+        finally{if(alive.current)setBusy(false)}
+      }
+      recordRef.current=rec;rec.start();setRecording(true);setStatus('錄音中…')
+    }catch(e){streamRef.current?.getTracks().forEach(t=>t.stop());setStatus('無法使用麥克風，請改用文字。')}
+    finally{requestRef.current=false}
+  }
+  async function submit(e){
+    e.preventDefault()
+    if(busy||recording||(!text.trim()&&!photo)||encoded.length>120||(place&&!geo))return
+    setBusy(true);setStatus('')
+    try{
+      const media=photo?(uploadedRef.current?.file===photo?uploadedRef.current.data:await postCityMedia({file:photo})):null
+      if(photo&&media)uploadedRef.current={file:photo,data:media}
+      const title=text.trim()||'照片紀錄'
+      const payload=buildUserNotePayload({text:title,date:day,time:day===today?taipeiHm():undefined,landmark:inferLandmark(title),mood,media_id:media?.media_id,photo_url:media?.photo_url})
+      payload.dedupe_key='city-v5:'+dedupe.current;payload.note=encodeLocatedNote(text,geo)
+      const result=await postLifeLog(payload)
+      onSave(result);onClose()
+    }catch(e){setStatus(errText(e))}
+    finally{if(alive.current)setBusy(false)}
+  }
+  return <form className="hc5-record" onSubmit={submit}>
+    <label>日期<input type="date" min={weekStart} max={today} value={day} onChange={e=>setDay(e.target.value)} required/></label>
+    <label>個人感受 / 生活經驗<textarea value={text} onChange={e=>setText(e.target.value)} rows={4} placeholder="今天去了哪裡、吃了什麼、留下什麼感受？"/></label>
+    <label>實際到訪城市（選填）<select value={place} onChange={e=>setPlace(e.target.value)}><option value="">不標註地點</option>{GEO_CITIES.map(p=><option key={p.city} value={p.city}>{p.country}・{p.city}</option>)}<option value="custom">其他國家／城市（自訂座標）</option></select></label>
+    {place==='custom'&&<div className="hc5-custom-geo"><input aria-label="國家" placeholder="國家" value={country} onChange={e=>setCountry(e.target.value)}/><input aria-label="城市" placeholder="城市" value={city} onChange={e=>setCity(e.target.value)}/><input aria-label="緯度" placeholder="緯度" value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/><input aria-label="經度" placeholder="經度" value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></div>}
+    <label>心情<select value={mood} onChange={e=>setMood(e.target.value)}><option value="">不選擇</option><option value="great">愉快</option><option value="steady">平穩</option><option value="tired">疲累</option><option value="chill">放鬆</option></select></label>
+    {preview&&<div className="hc5-photo-preview"><img src={preview} alt="照片預覽"/><button type="button" onClick={()=>setPhoto(null)}>移除照片</button></div>}
+    <div className="hc5-record-actions"><label className="hc5-btn"><Camera size={17}/> 選照片<input ref={fileRef} type="file" accept="image/*" onChange={e=>setPhoto(e.target.files?.[0]||null)}/></label><button type="button" className="hc5-btn" disabled={busy} onClick={toggleRecord}><Mic size={17}/>{recording?'停止錄音':'語音轉文字'}</button></div>
+    <small>{encoded.length}/120 字（含地點）</small>
+    {status&&<p role="status">{status}</p>}
+    <button className="hc5-btn primary" type="submit" disabled={busy||recording||(!text.trim()&&!photo)||encoded.length>120||(!!place&&!geo)}>{busy?'儲存中…':'儲存生活紀錄'}</button>
+  </form>
 }
 
 export default function HyCity() {
-  const today = taipeiYmd()
-  const mobile = useMobileViewport()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const [mode, setMode] = useState('day')
-  const [pickedDate, setPickedDate] = useState(today)
-  const [hm, setHm] = useState(taipeiHm())
-  const [weather, setWeather] = useState(() => fallbackWeather())
-  const [activity, setActivity] = useState(() => emptyActivity())
-  const [weekEvents, setWeekEvents] = useState([])
-  const [weekMeta, setWeekMeta] = useState({ footprints: [], warnings: [] })
-  const [weekSummaryLive, setWeekSummaryLive] = useState(null)
-  const [quotaStatus, setQuotaStatus] = useState(() => fallbackQuotaStatus())
-  const [calDayOpen, setCalDayOpen] = useState(false)
-  const [horizonPartial, setHorizonPartial] = useState(false)
-  const [offline, setOffline] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [wishes, setWishes] = useState([])
-  const [wishOffline, setWishOffline] = useState(false)
-  const [drafts, setDrafts] = useState([])
-  const [heroOverride, setHeroOverride] = useState(null)
-  const [dialog, setDialog] = useState(null)
-  const [rpg, setRpg] = useState(null)
-  const [input, setInput] = useState('')
-  const [selectedLm, setSelectedLm] = useState('hall')
-  const [cheer, setCheer] = useState('')
-  const [wishFocus, setWishFocus] = useState(null)
-  const [dragWish, setDragWish] = useState(null)
-  const [primaryMap, setPrimaryMap] = useState(() => loadPrimaryMap(store()))
-  const [skippedGaps, setSkippedGaps] = useState(() => loadSkip(store()))
-  const [openConflict, setOpenConflict] = useState(null)
-  const [openRec, setOpenRec] = useState(null)
-  const [recState, setRecState] = useState(() => loadRecState(store()))
-  const [recNote, setRecNote] = useState('')
-  const [suggestOpen, setSuggestOpen] = useState(false)
-  const [weekPickedDay, setWeekPickedDay] = useState(null)
-  const [calRange, setCalRange] = useState('week')
-  const [replay, setReplay] = useState({ playing: false, paused: false, progress: 0 })
-  const [lifeLogs, setLifeLogs] = useState([])
-  const [lifeStamp, setLifeStamp] = useState('')
-  const [briefLive, setBriefLive] = useState(null)
-  const [recsLive, setRecsLive] = useState(null)
-  const [approveDraft, setApproveDraft] = useState(null)
-  const [approveBusy, setApproveBusy] = useState(false)
-  const [approveError, setApproveError] = useState('')
-  const [approveSuccess, setApproveSuccess] = useState(null)
-  const [chatSpeaker, setChatSpeaker] = useState('hy')
-  const [pendingChip, setPendingChip] = useState(null)
-  const [chatNotes, setChatNotes] = useState([])
-  const [chatAnswers, setChatAnswers] = useState([])
-  const [chatStatus, setChatStatus] = useState('')
-  const [blankEvenings, setBlankEvenings] = useState(() => loadBlank(store()))
-  const [npcStage, setNpcStage] = useState(() => fallbackNpcStage(today))
-  const [rpgState, setRpgState] = useState(() => fallbackRpgState(today))
-  const [diary, setDiary] = useState(() => fallbackDiary({ date: today }))
-  const [npcTalk, setNpcTalk] = useState(null)
-  const [npcReply, setNpcReply] = useState('')
-  const [feature, setFeature] = useState(null)
-  const [diaryNote, setDiaryNote] = useState('')
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [drawerText, setDrawerText] = useState('')
-  const [drawerPhoto, setDrawerPhoto] = useState(null)
-  const [drawerBusy, setDrawerBusy] = useState(false)
-  const [drawerStatus, setDrawerStatus] = useState('')
-  const [voiceHint, setVoiceHint] = useState('')
-  const [recording, setRecording] = useState(false)
-  const [xpToast, setXpToast] = useState('')
-  const recorderRef = useRef(null)
-  const chunksRef = useRef([])
-  const festival = detectFestival(today)
-  const season = seasonCapsule(today, festival)
-  const weekStart = weekStartMonday(today)
+  const mobile=useMobileViewport(),location=useLocation(),navigate=useNavigate()
+  const mode=parseCityTab(location.pathname,location.search)
+  const [clock,setClock]=useState(Date.now()),today=taipeiYmd(clock),hm=taipeiHm(clock),weekStart=weekStartMonday(today)
+  const [events,setEvents]=useState([]),[scheduleReady,setScheduleReady]=useState(false),[covered,setCovered]=useState(''),[loading,setLoading]=useState(true)
+  const [logs,setLogs]=useState([]),[logsReady,setLogsReady]=useState(false),[wishes,setWishes]=useState([]),[wishOffline,setWishOffline]=useState(false)
+  const [npcStage,setNpcStage]=useState(()=>fallbackNpcStage(today)),[rpg,setRpg]=useState(()=>fallbackRpgState(today)),[activity,setActivity]=useState(()=>emptyActivity()),[weather,setWeather]=useState(()=>fallbackWeather())
+  const [quota,setQuota]=useState(null),[recs,setRecs]=useState([]),[brief,setBrief]=useState([]),[status,setStatus]=useState('')
+  const [scene,setScene]=useState(null),[npc,setNpc]=useState(null),[reply,setReply]=useState(''),[input,setInput]=useState(''),[feature,setFeature]=useState(null)
+  const [questOpen,setQuestOpen]=useState(false),[questBusy,setQuestBusy]=useState(''),[questFilter,setQuestFilter]=useState('today')
+  const [atlasAll,setAtlasAll]=useState(false),[detail,setDetail]=useState(null),[record,setRecord]=useState(null),[more,setMore]=useState(false)
+  const [calStart,setCalStart]=useState(weekStart),[calEvents,setCalEvents]=useState(null),[calReady,setCalReady]=useState(false),[pickedDay,setPickedDay]=useState(null)
+  const [gap,setGap]=useState(null),[approve,setApprove]=useState(null),[approveBusy,setApproveBusy]=useState(false),[approveError,setApproveError]=useState(''),[approveSuccess,setApproveSuccess]=useState(null)
+  const [wishBusy,setWishBusy]=useState(false),[xpToast,setXpToast]=useState('')
+  const writeLock=useRef(false),approveLock=useRef(false),lifeRequest=useRef(0),wishRequest=useRef(0)
+  const weekDays=useMemo(()=>datesOf(weekStart),[weekStart])
+  const calendarDays=useMemo(()=>datesOf(calStart),[calStart])
+  const todayEvents=useMemo(()=>withoutEmptySlots(mergeDraftsIntoDay(eventsOn(events,today),loadDrafts(storage()).filter(d=>d.status!=='confirmed'),today)),[events,today])
+  const readyToday=scheduleReady&&covered>=today
+  const weeklyLogs=useMemo(()=>logs.filter(l=>l.date>=weekStart&&l.date<=today),[logs,weekStart,today])
+  const memories=useMemo(()=>memoryRows(logs,wishes.filter(w=>w.remote),weekStart,today),[logs,wishes,weekStart,today])
+  const knownPlaces=useMemo(()=>collectPlaces(atlasAll?logs.filter(l=>l.date<=today):weeklyLogs),[logs,weeklyLogs,atlasAll,today])
+  const experienceGroups=EXPERIENCE_TYPES.map(([id,name,icon])=>({id,name,icon,items:memories.filter(r=>experienceType(r)===id)}))
+  const nodes=timelineNodes(todayEvents,today,hm,readyToday)
+  const current=nodes.find(n=>n.kind==='now')?.event
+  const lastLog=[...weeklyLogs].filter(r=>r.date===today&&geoOfRecord(r)&&(!r.time||r.time<=hm)).sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0]
+  const knownLocation=lastLog?'最近紀錄・'+geoOfRecord(lastLog).city:current?'行程中・'+landmarkById(current.landmark).name:'位置未設定'
+  const hero=scene||{landmark:current?.landmark||lastLog?.landmark||'hall',spot:mapHeroSpot({landmark:current?.landmark||lastLog?.landmark||'hall'}),moving:false}
+  const openTasks=wishes.filter(w=>!w.completed&&w.status!=='done'),doneToday=wishes.filter(w=>(w.completed||w.status==='done')&&completedDate(w)===today)
+  const todayNpc=npc||npcStage.npcs[0]||null
 
-  useEffect(() => {
-    if (!mobile) return
-    setMode(parseCityTab(location.pathname, location.search))
-  }, [mobile, location.pathname, location.search])
-
-  function changeMode(next) {
-    setMode(next)
-    if (mobile) navigate(cityTabPath(next), { replace: true })
+  async function loadWeek(refresh=false){
+    try{const payload=await fetchWeekSchedule({start:weekStart,days:14,refresh});const rows=normalizeWeekPayload(payload);if(!rows)throw Error('行程尚未連線');setEvents(rows);setCovered(payload.week_end||'');setScheduleReady(completeSchedule(payload));return rows}
+    catch(e){setScheduleReady(false);throw e}
   }
-
-  function openCalendarDay(day) {
-    setPickedDate(day)
-    setCalDayOpen(true)
-    setMode('calendar')
-    if (mobile) navigate(cityTabPath('calendar'), { replace: true })
+  async function loadLifeLogs(){
+    const request=++lifeRequest.current
+    try{const data=await fetchLifeLog({to:today});if(request===lifeRequest.current){setLogs(normalizeLifeLogPayload(data));setLogsReady(true)}}
+    catch(e){if(request===lifeRequest.current)setLogsReady(false)}
   }
-
-  function jumpReplayDay(day) {
-    const idx = Math.max(0, weekDays.indexOf(day))
-    setWeekPickedDay(day)
-    setReplay({ playing: false, paused: true, progress: replayProgressForDay(idx, weekDays.length) })
+  async function loadWishes(){
+    const request=++wishRequest.current
+    try{const data=await fetchWishlist();if(request===wishRequest.current){setWishes((data.items||[]).map(wishFromRemote).filter(Boolean));setWishOffline(false)}}
+    catch{if(request===wishRequest.current){setWishes(loadWishlist(storage()));setWishOffline(true)}}
   }
-
-  useEffect(() => {
-    const s = store()
-    autoReturnUnfinished(s, today)
-    setDrafts(loadDrafts(s))
-    setPrimaryMap(loadPrimaryMap(s))
-    setSkippedGaps(loadSkip(s))
-    setRecState(loadRecState(s))
-    setBlankEvenings(loadBlank(s))
-  }, [today])
-
-  useEffect(() => {
-    const tick = setInterval(() => setHm(taipeiHm()), 30000)
-    return () => clearInterval(tick)
-  }, [])
-
-  async function loadWeek({ refresh = false } = {}) {
-    const weekRes = await fetchWeekSchedule({ start: weekStart, days: 14, refresh })
-    let rows = normalizeWeekPayload(weekRes)
-    if (mobile) {
-      try {
-        const prevRes = await fetchWeekSchedule({ start: addDays(weekStart, -7), days: 7, refresh })
-        const prevRows = normalizeWeekPayload(prevRes) || []
-        const seen = new Set((rows || []).map(row => row.id))
-        rows = [...prevRows.filter(row => !seen.has(row.id)), ...(rows || [])]
-      } catch { /* 上週讀不到就只顯示已載入的日子 */ }
-    }
-    if (rows) {
-      setWeekEvents(rows)
-      setWeekMeta(extractWeekMeta(weekRes))
-      setOffline(false)
-      const end = weekRes?.week_end || ''
-      setHorizonPartial(!end || end < addDays(today, 7))
-    } else {
-      setWeekEvents([])
-      setWeekMeta({ footprints: [], warnings: [] })
-      setOffline(true)
-      setHorizonPartial(true)
-    }
-    return weekRes
-  }
-
-  async function loadWeekSummary() {
-    const payload = await fetchWeekSummary({ start: weekStart })
-    setWeekSummaryLive(payload?.missing ? null : payload)
-  }
-
-  async function loadQuota() {
-    const payload = await fetchQuotaStatus()
-    setQuotaStatus(normalizeQuotaStatus(payload))
-  }
-
-  async function loadWishes() {
-    try {
-      const payload = await fetchWishlist()
-      const remote = (payload.items || []).map(wishFromRemote).filter(Boolean)
-      setWishes(remote)
-      setWishOffline(false)
-    } catch {
-      setWishes(loadWishlist(store()))
-      setWishOffline(true)
-    }
-  }
-
-  async function loadLifeLogs({ incremental = false } = {}) {
-    const payload = await fetchLifeLog({
-      from: weekStart,
-      to: addDays(weekStart, 13),
-      since: incremental ? lifeStamp : '',
-    })
-    const incoming = normalizeLifeLogPayload(payload)
-    if (incremental) {
-      setLifeLogs(prev => {
-        const next = applyLifeLogDelta(prev, incoming)
-        return next.changed ? next.items : prev
-      })
-    } else {
-      setLifeLogs(incoming)
-    }
-    const stamp = latestLifeLogStamp(incremental ? [...lifeLogs, ...incoming] : incoming)
-    if (stamp) setLifeStamp(stamp)
-  }
-
-  async function loadRpgBundle(date = pickedDate) {
-    const [npcPayload, rpgPayload, diaryPayload] = await Promise.all([
-      fetchNpcStage({ date }),
-      fetchRpgState({ date }),
-      fetchDiary({ date }),
-    ])
-    setNpcStage(normalizeNpcStage(npcPayload, date))
-    setRpgState(normalizeRpgState(rpgPayload, date))
-    setDiary(normalizeDiary(diaryPayload, { date, lifeLogs }))
-  }
-
-  async function loadDigests(date = pickedDate) {
-    try {
-      const brief = await fetchDailyBrief({ date })
-      setBriefLive(brief?.missing ? null : brief)
-    } catch {
-      setBriefLive(null)
-    }
-    try {
-      const recs = await fetchRecommendations({ date })
-      setRecsLive(recs?.missing ? null : recs)
-    } catch {
-      setRecsLive(null)
-    }
-  }
-
-  useEffect(() => {
-    let alive = true
-    loadHsinchuWeather({ storage: window.sessionStorage }).then(w => { if (alive) setWeather(w) })
-    Promise.allSettled([
-      loadWeek(),
-      fetchIslandActivity(),
-      loadWishes(),
-      loadLifeLogs(),
-      loadDigests(today),
-      loadWeekSummary(),
-      loadQuota(),
-      loadRpgBundle(today),
-    ]).then(([weekRes, actRes]) => {
-      if (!alive) return
-      if (weekRes.status !== 'fulfilled') {
-        setWeekEvents([])
-        setWeekMeta({ footprints: [], warnings: [] })
-        setOffline(true)
-        setHorizonPartial(true)
-      }
-      if (actRes.status === 'fulfilled') setActivity(cityActivityFromPayload(actRes.value))
-      else setActivity(emptyActivity({ offline: true }))
-      setLoading(false)
-    }).catch(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [today, weekStart])
-
-  useEffect(() => {
-    loadDigests(pickedDate)
-    loadRpgBundle(pickedDate).catch(() => {
-      setNpcStage(fallbackNpcStage(pickedDate))
-      setRpgState(fallbackRpgState(pickedDate))
-      setDiary(fallbackDiary({ date: pickedDate, lifeLogs }))
-    })
-  }, [pickedDate])
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      loadLifeLogs({ incremental: true }).catch(() => {})
-    }, LIFE_LOG_POLL_MS)
-    return () => clearInterval(tick)
-  }, [lifeStamp, weekStart])
-
-  const dayEvents = useMemo(
-    () => visibleRows(weekEvents, drafts, pickedDate),
-    [weekEvents, drafts, pickedDate],
-  )
-  const todayEvents = useMemo(
-    () => visibleRows(weekEvents, drafts, today),
-    [weekEvents, drafts, today],
-  )
-  const timelineEvents = useMemo(
-    () => fuseTimelineEvents(dayEvents, lifeLogs, pickedDate),
-    [dayEvents, lifeLogs, pickedDate],
-  )
-  const tomorrowEvents = useMemo(
-    () => withoutEmptySlots(eventsOn(weekEvents, addDays(today, 1))),
-    [weekEvents, today],
-  )
-  const gaps = useMemo(
-    () => findExploreGaps(dayEvents, pickedDate).filter(g => isFutureGap(g, today, hm)),
-    [dayEvents, pickedDate, today, hm],
-  )
-  const nightRest = useMemo(() => findNightRest(pickedDate), [pickedDate])
-  const dayHighlights = useMemo(() => highlightEvents(dayEvents).filter(e => !e.allDay), [dayEvents])
-  const autoHero = heroAt(dayEvents, pickedDate === today ? hm : '12:00')
-  const hero = heroOverride || autoHero
-  const mood = heroMood({ events: dayEvents, gaps, hm, festival, weather })
-  const openWishes = visibleWishes(wishes)
-  const matched = matchWishToGap(openWishes, gaps[0])
-  const recapFallback = buildDailyRecap({
-    events: todayEvents,
-    tomorrowEvents,
-    activity,
-    today,
-    hm,
-  })
-  const briefView = pickDigestView({
-    liveLines: briefLinesFromPayload(briefLive),
-    fallbackLines: recapFallback,
-    liveOk: !!briefLive,
-  })
-  const recSource = pickRecSource({
-    liveItems: recsFromPayload(recsLive),
-    liveOk: !!recsLive,
-  })
-  const nearby = nearbyBots(activity, hero.landmark).filter(b => b.id !== 'hy')
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
-  function dayRows(day) {
-    return visibleRows(weekEvents, drafts, day)
-  }
-  const weekDayRows = useMemo(
-    () => weekDays.map(day => visibleRows(weekEvents, drafts, day)),
-    [weekEvents, drafts, today],
-  )
-  const weekAllHighlights = useMemo(
-    () => weekDayRows.flatMap(rows => highlightEvents(rows).filter(e => !e.allDay)),
-    [weekDayRows],
-  )
-  const dayTrail = useMemo(() => trailSpots(dayHighlights), [dayHighlights])
-  const dayStops = useMemo(() => trailSpotStops(dayHighlights), [dayHighlights])
-  const dayVisited = useMemo(() => visitedSpotIds(dayHighlights), [dayHighlights])
-  const weekFocusEvents = useMemo(() => {
-    if (weekPickedDay) return highlightEvents(dayRows(weekPickedDay)).filter(e => !e.allDay)
-    return weekAllHighlights
-  }, [weekPickedDay, weekEvents, drafts, weekAllHighlights])
-  const weekTrail = useMemo(() => trailSpots(weekFocusEvents), [weekFocusEvents])
-  const weekVisited = useMemo(() => visitedSpotIds(weekFocusEvents), [weekFocusEvents])
-  const weekHeat = useMemo(() => {
-    if (weekPickedDay) return []
-    return heatEdges(weekDays.map(day => trailSpots(highlightEvents(dayRows(day)).filter(e => !e.allDay))))
-  }, [weekPickedDay, weekEvents, drafts, today])
-  const weekStay = useMemo(() => longestStaySpot(weekAllHighlights), [weekAllHighlights])
-  const weekHero = {
-    landmark: weekStay.id,
-    spot: weekStay.id,
-    action: stayNote(weekStay.id),
-    moving: !!replay.playing,
-  }
-  const weekReplayPath = useMemo(() => {
-    const path = []
-    for (const day of weekDays) {
-      for (const id of trailSpots(highlightEvents(dayRows(day)).filter(e => !e.allDay))) {
-        if (!path.length || path[path.length - 1] !== id) path.push(id)
-      }
-    }
-    return path
-  }, [weekEvents, drafts, today])
-  const visitCounts = useMemo(() => {
-    const counts = {}
-    for (const day of weekDays) {
-      const ids = new Set(highlightEvents(dayRows(day)).filter(e => !e.allDay).map(e => e.landmark).filter(Boolean))
-      for (const id of ids) counts[id] = (counts[id] || 0) + 1
-    }
-    return mergeHeat(counts, lifeLogHeat(lifeLogs, weekDays))
-  }, [weekEvents, drafts, today, lifeLogs])
-  const pingIds = useMemo(() => pickMapPings(activity, highlightEvents(todayEvents), 2), [activity, todayEvents])
-  const calDays = useMemo(() => calendarDays(calRange, today, weekStart), [calRange, today, weekStart])
-  const domainDates = mode === 'day' ? [pickedDate] : mode === 'calendar' ? calDays : weekDays
-  const domains = useMemo(
-    () => countLifeDomains(weekEvents, drafts, { dates: domainDates }),
-    [weekEvents, drafts, mode, pickedDate, today, calRange],
-  )
-  const todayRhythm = useMemo(() => dayRhythm(dayEvents), [dayEvents])
-  const weekBal = useMemo(() => weekBalance(weekDayRows), [weekDayRows])
-  const next7Bars = useMemo(
-    () => domainHours(weekEvents, drafts, { dates: Array.from({ length: 7 }, (_, i) => addDays(today, i)) }),
-    [weekEvents, drafts, today],
-  )
-  const weekHighlightRows = useMemo(() => {
-    const coveredUntil = horizonPartial ? weekDays[6] : addDays(today, 7)
-    return nextSevenHighlights(withoutEmptySlots(weekEvents), today, { coveredUntil: horizonPartial ? weekDays[6] : coveredUntil })
-  }, [weekEvents, today, horizonPartial])
-  const weekSummary = useMemo(() => normalizeWeekSummary(weekSummaryLive, {
-    weekStart,
-    weekDays,
-    weekEvents,
-    lifeLogs,
-    nextWeekRows: weekHighlightRows.rows,
-    nextWeekNote: weekHighlightRows.note,
-  }), [weekSummaryLive, weekStart, weekDays, weekEvents, lifeLogs, weekHighlightRows])
-  const weekFootprints = useMemo(
-    () => mergeFootprints(weekSummary.footprints, weekMeta.footprints),
-    [weekSummary, weekMeta],
-  )
-  const replayDay = weekDays[replayDayIndex(replay.progress, weekDays.length)] || weekDays[0]
-  useEffect(() => {
-    if (!replay.playing && !replay.paused && replay.progress <= 0) return
-    if (replayDay) setWeekPickedDay(replayDay)
-  }, [replay.playing, replay.paused, replay.progress, replayDay])
-  const replayFootprint = weekFootprints.find(row => row.date === replayDay) || null
-  const replayLabel = replayCaption({
-    day: replayDay,
-    footprint: replayFootprint,
-    fallbackHighlight: weekDayRows[weekDays.indexOf(replayDay)]
-      ? (highlightEvents(weekDayRows[weekDays.indexOf(replayDay)]).filter(e => !e.allDay)[0]?.title || '')
-      : '',
-  })
-  const rhythmGaps = useMemo(() => weekRhythmGaps(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
-  const facetCounts = useMemo(() => weekFacetCounts(weekDays.flatMap(day => dayRows(day))), [weekEvents, drafts, today])
-  const weekGaps = useMemo(
-    () => weekDays.flatMap(day => findExploreGaps(dayRows(day), day)).filter(g => isFutureGap(g, today, hm)),
-    [weekEvents, drafts, today, hm],
-  )
-  const calGaps = useMemo(
-    () => calDays.flatMap(day => findExploreGaps(dayRows(day), day)).filter(g => isFutureGap(g, today, hm) && !skippedGaps.includes(g.id)),
-    [calDays, weekEvents, drafts, today, hm, skippedGaps],
-  )
-  const recByGapId = useMemo(() => {
-    const assigned = assignGapRecommendations(calGaps, { wishes: openWishes, rhythmGaps, facetCounts })
-    const live = recsFromPayload(recsLive)
-    if (!live.length) return assigned
-    const next = { ...assigned }
-    calGaps.forEach((gap, i) => {
-      const liveRec = live[i] || live.find(item => item.start && item.start === gap.start)
-      if (liveRec) next[gap.id] = { ...liveRec, live: true }
-    })
-    return next
-  }, [calGaps, wishes, rhythmGaps, facetCounts, recsLive])
-  const calDayTimeline = useMemo(() => buildVerticalTimeline({
-    events: dayEvents,
-    gaps: gaps.filter(g => !skippedGaps.includes(g.id)),
-    recByGapId,
-  }), [dayEvents, gaps, skippedGaps, recByGapId])
-  const recOrder = calGaps.map(g => g.id)
-  const pendingIds = pendingRecIds(recOrder, recState)
-  const visiblePendingId = pendingIds.find(id => {
-    const gap = calGaps.find(g => g.id === id)
-    const start = hmToMin(gap?.start)
-    if (blankEvenings[gap?.date] && start != null && start >= 18 * 60) return false
-    return start != null && start >= 9 * 60 && start < 22 * 60
-  }) || pendingIds[0] || null
-  const selectedRecId = openRec && (recStatus(recState, openRec) !== 'cancelled') ? openRec : visiblePendingId
-  const selectedGap = calGaps.find(g => g.id === selectedRecId) || recState[selectedRecId]?.gap || null
-  const selectedRec = selectedRecId ? (recByGapId[selectedRecId] || recState[selectedRecId]?.rec) : null
-  const selectedDetail = buildRecDetail({ gap: selectedGap, rec: selectedRec, rhythmGaps })
-  const recIndex = Math.max(0, pendingIds.indexOf(selectedRecId))
-  const recTotal = pendingIds.length
-  const wishPin = wishFocus ? landmarkById(wishFocus.landmark).id : null
-  const dayHero = {
-    ...hero,
-    spot: mapHeroSpot(hero),
-    landmark: mapHeroSpot(hero),
-  }
-  const chatSpeakers = useMemo(() => {
-    const ids = ['hy', landmarkById(selectedLm).bot, ...lifeLogsOn(lifeLogs, pickedDate).map(item => item.bot)]
-    const uniq = [...new Set(ids.filter(Boolean))]
-    return uniq.map(id => ({ id, name: personById(id)?.name || id }))
-  }, [selectedLm, lifeLogs, pickedDate])
-  const chatBubbles = useMemo(() => buildMiniChatBubbles({
-    speaker: chatSpeaker,
-    lifeLogs: lifeLogsOn(lifeLogs, pickedDate),
-    briefLines: briefView.lines,
-    briefSource: briefView.source,
-    localNotes: chatNotes,
-    answers: chatAnswers,
-  }), [chatSpeaker, lifeLogs, pickedDate, briefView, chatNotes, chatAnswers])
-
-  useEffect(() => {
-    if (!replay.playing || replay.paused) return
-    let raf
-    const duration = replayDurationMs(7)
-    let t0 = performance.now() - replay.progress * duration
-    const tick = now => {
-      const p = Math.min(1, (now - t0) / duration)
-      setReplay(r => ({ ...r, progress: p, playing: p < 1, paused: false }))
-      if (p < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [replay.playing, replay.paused])
-
-  function refreshLocal() {
-    const s = store()
-    setDrafts(loadDrafts(s))
-    if (wishOffline) setWishes(loadWishlist(s))
-  }
-
-  function cheerUp(text) {
-    setCheer(text)
-  }
-
-  async function refreshAll() {
+  async function loadRpg(){setRpg(normalizeRpgState(await fetchRpgState({date:today}),today))}
+  async function refreshAll(refresh=false){
     setLoading(true)
-    try {
-      await Promise.allSettled([
-        loadWeek({ refresh: true }),
-        loadWishes(),
-        loadLifeLogs(),
-        loadDigests(pickedDate),
-        loadWeekSummary(),
-        loadQuota(),
-        loadRpgBundle(pickedDate),
-      ])
-    } finally {
-      setLoading(false)
-    }
+    await Promise.allSettled([
+      loadWeek(refresh),loadLifeLogs(),loadWishes(),loadRpg(),
+      fetchNpcStage({date:today}).then(p=>setNpcStage(normalizeNpcStage(p,today))),
+      fetchIslandActivity().then(p=>setActivity(cityActivityFromPayload(p))),
+      fetchQuotaStatus().then(setQuota),
+      fetchRecommendations({date:today}).then(p=>setRecs(recsFromPayload(p))),
+      fetchDailyBrief({date:today}).then(p=>setBrief(briefLinesFromPayload(p))),
+    ])
+    if(refresh&&mode==="calendar"){try{const p=await fetchWeekSchedule({start:calStart,days:7,refresh:true});const rows=normalizeWeekPayload(p);if(rows){setCalEvents(rows);setCalReady(completeSchedule(p)&&p.week_end>=addDays(calStart,6))}}catch{setCalReady(false)}}
+    setLoading(false)
   }
-
-  function goLandmark(id, action) {
-    setSelectedLm(id)
-    setChatSpeaker(landmarkById(id).bot || 'hy')
-    setHeroOverride({ landmark: id, action: action || landmarkById(id).hint, moving: true })
-    window.setTimeout(() => setHeroOverride(prev => (prev?.landmark === id ? { ...prev, moving: false } : prev)), 1500)
-    touchLandmark(store(), today, id)
-    if (id === 'care') saveDayLog(store(), today, { ...loadDayLog(store(), today), food: '有好好吃飯' })
-    cheerUp('這一小步很剛好。')
+  useEffect(()=>{refreshAll();loadHsinchuWeather({storage:window.sessionStorage}).then(setWeather).catch(()=>{});setCalStart(weekStart)},[today,weekStart])
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30000);return()=>clearInterval(timer)},[])
+  useEffect(()=>{const timer=setInterval(()=>{loadLifeLogs();loadWishes();loadRpg().catch(()=>{})},LIFE_LOG_POLL_MS);return()=>clearInterval(timer)},[today])
+  useEffect(()=>{
+    if(mode!=='calendar')return
+    let alive=true;setCalReady(false);setCalEvents(null)
+    fetchWeekSchedule({start:calStart,days:7}).then(p=>{const rows=normalizeWeekPayload(p);if(alive&&rows){setCalEvents(rows);setCalReady(completeSchedule(p)&&p.week_end>=addDays(calStart,6))}}).catch(()=>{})
+    return()=>{alive=false}
+  },[mode,calStart])
+  function changeMode(next){setMore(false);setQuestOpen(false);setPickedDay(null);setGap(null);setDetail(null);navigate(cityTabPath(next),{replace:true})}
+  useEffect(()=>{if(!scene?.moving)return;const t=setTimeout(()=>setScene(s=>s?{...s,moving:false}:s),2000);return()=>clearTimeout(t)},[scene?.landmark,scene?.moving])
+  function pickLandmark(id){setScene({landmark:id,spot:id,moving:true});const bot=landmarkById(id).bot;if(bot&&bot!=='hy')openBot(bot,false)}
+  function openBot(id,walk=true){
+    const stage=npcStage.npcs.find(n=>n.bot_id===id)
+    const person=personById(id);if(!person)return
+    const talk=botTalk(id,activity)
+    const selected=stage||{bot_id:id,name:person.name,landmark:person.home,dialogue:talk.line||'嗨，今天一起走一小步。',quick_replies:[]}
+    setNpc(selected);setReply('');if(walk)setScene({landmark:selected.landmark,spot:selected.landmark,moving:true})
   }
-
-  async function persistWish(input) {
-    const title = String(input?.title || '').trim()
-    if (!title) return
-    if (!wishOffline) {
-      try {
-        await postWishlist(wishToRemote(input))
-        await loadWishes()
-        return
-      } catch {
-        setWishOffline(true)
-      }
-    }
-    addWish(store(), input)
-    setWishes(loadWishlist(store()))
+  async function openDiary(){
+    try{const diary=normalizeDiary(await fetchDiary({date:today}),{date:today,lifeLogs:logs});setFeature({title:'主角冒險日記',lines:diaryFullLines(diary),quote:diary.user_note||''})}
+    catch{setFeature({title:'主角冒險日記',lines:weeklyLogs.filter(l=>l.date===today).map(l=>l.title)})}
   }
-
-  async function persistRemoveWish(id) {
-    if (!wishOffline) {
-      try {
-        await deleteWishlist(id)
-        await loadWishes()
-        return
-      } catch {
-        setWishOffline(true)
-      }
-    }
-    removeWish(store(), id)
-    setWishes(loadWishlist(store()))
-  }
-
-  async function persistWishStatus(id, status) {
-    if (!wishOffline && id) {
-      try {
-        await patchWishlist(id, { status })
-        await loadWishes()
-      } catch {
-        setWishOffline(true)
-      }
-    }
-  }
-
-  function showXpToast(text) {
-    if (!text) return
-    setXpToast(text)
-    window.setTimeout(() => setXpToast(current => (current === text ? '' : current)), 1400)
-  }
-
-  function bumpXp(delta) {
-    if (!delta) return
-    setRpgState(prev => ({ ...prev, xp: applyXpDelta(prev.xp, delta) }))
-    showXpToast(xpToastText(delta))
-  }
-
-  function walkTo(id, action) {
-    goLandmark(id, action)
-  }
-
-  function openNpc(botId) {
-    const npc = (npcStage.npcs || []).find(item => item.bot_id === botId)
-    if (!npc) {
-      openBotLegacy(botId)
-      return
-    }
-    walkTo(npc.landmark, npc.bubble)
-    touchBot(store(), today, botId)
-    setNpcTalk(npc)
-    setNpcReply('')
-    setRpg(null)
-    setDialog(null)
-  }
-
-  function openBotLegacy(botId) {
-    if (!botId || botId === 'hy') return
-    const talk = botTalk(botId, activity)
-    touchBot(store(), today, botId)
-    setChatSpeaker(botId)
-    setRpg({ botId, ...talk })
-    setDialog(null)
-  }
-
-  function openBot(botId) {
-    openNpc(botId)
-  }
-
-  async function claimEgg(egg) {
-    if (!egg?.egg_id) return
-    setFeature({
-      kind: 'egg',
-      title: egg.title,
-      quote: egg.description,
-    })
-    try {
-      await postClaimEgg({ egg_id: egg.egg_id })
-    } catch { /* 後端尚未合併時仍可看旁白 */ }
-    setRpgState(prev => ({ ...prev, easter_eggs: markEggClaimed(prev.easter_eggs, egg.egg_id) }))
-  }
-
-  async function saveDiaryNote() {
-    const note = diaryNote.trim()
-    if (!note) return
-    try {
-      const saved = await postDiary({ date: pickedDate, user_note: note })
-      setDiary(normalizeDiary(saved?.date ? saved : { ...diary, user_note: note, user_notes: [...(diary.user_notes || []), note] }, { date: pickedDate, lifeLogs }))
-      setDiaryNote('')
-    } catch {
-      setDiary(prev => ({ ...prev, user_note: note, user_notes: [...(prev.user_notes || []), note] }))
-      setDiaryNote('')
-    }
-  }
-
-  async function toggleQuest(wish, completed) {
-    if (!wish?.id) return
-    try {
-      if (!wishOffline) {
-        const saved = await patchWishlist(wish.id, { completed })
-        await loadWishes()
-        if (completed) bumpXp(saved?.xp_delta || { experience: 2, capability: 1 })
-        return
-      }
-    } catch {
-      setWishOffline(true)
-    }
-    setWishes(toggleWishCompleted(store(), wish.id, completed))
-    if (completed) bumpXp({ experience: 2, capability: 1 })
-  }
-
-  async function pickDrawerPhoto(file) {
-    const preview = URL.createObjectURL(file)
-    setDrawerPhoto({ file, preview, media_id: null, photo_url: null })
-    try {
-      const payload = await photoPayloadFromFile(file)
-      const saved = await postCityMedia(payload)
-      setDrawerPhoto({ file, preview, media_id: saved.media_id, photo_url: saved.photo_url })
-      setDrawerStatus('照片已附上。')
-    } catch (err) {
-      setDrawerStatus(err?.message || '照片先留在本機預覽，送出時會再試一次。')
-    }
-  }
-
-  async function toggleRecord() {
-    if (recording) {
-      recorderRef.current?.stop()
-      setRecording(false)
-      return
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mime = window.MediaRecorder?.isTypeSupported?.('audio/webm') ? 'audio/webm' : ''
-      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream)
-      chunksRef.current = []
-      recorder.ondataavailable = ev => { if (ev.data?.size) chunksRef.current.push(ev.data) }
-      recorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop())
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
-        try {
-          const audio_base64 = await blobToBase64(blob)
-          const result = await postLifeLogTranscribe({
-            audio_base64,
-            filename: audioFilename(blob.type),
-            content_type: blob.type || 'audio/webm',
-          })
-          if (result?.text) setDrawerText(prev => (prev ? `${prev} ${result.text}` : result.text))
-          setVoiceHint('')
-        } catch (err) {
-          setVoiceHint(err?.message || '目前沒有可用的語音轉寫金鑰，請改用文字隨手記')
-        }
-      }
-      recorderRef.current = recorder
-      recorder.start()
-      setRecording(true)
-      setVoiceHint('正在聽你說…再按一次停止。')
-    } catch {
-      setVoiceHint('無法使用麥克風，請改用文字隨手記。')
-    }
-  }
-
-  async function submitDrawer(kind) {
-    const text = drawerText.trim()
-    if (!text) {
-      setDrawerStatus('先寫一句再送出。')
-      return
-    }
-    setDrawerBusy(true)
-    try {
-      if (kind === 'note') {
-        const saved = await postLifeLog(buildUserNotePayload({
-          text, date: pickedDate, time: hm, landmark: selectedLm,
-          media_id: drawerPhoto?.media_id, photo_url: drawerPhoto?.photo_url,
-        }))
-        const item = normalizeLifeLogPayload({ items: [saved] })[0]
-        if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
-        bumpXp(saved?.xp_delta || { experience: 1, capability: 0 })
-        setDrawerStatus('已記下這句感想。')
-      } else {
-        await persistWish({ title: text, minutes: 45, landmark: selectedLm })
-        setDrawerStatus(wishOffline ? '已存在本機許願清單。' : '已加入許願。')
-      }
-      setDrawerText('')
-      setDrawerPhoto(null)
-    } catch (err) {
-      setDrawerStatus(err?.message || '寫入失敗，請稍後再試。')
-    } finally {
-      setDrawerBusy(false)
-    }
-  }
-
-  function openPing(landmarkId) {
-    openBot(pingBotForLandmark(landmarkId))
-  }
-
-  function draftSuggest(suggest, gap, date = pickedDate) {
-    const slot = gap || gaps[0]
-    addDraft(store(), {
-      title: suggest.title,
-      date,
-      start: slot?.start || '16:00',
-      durationMin: suggest.minutes,
-      landmark: suggest.landmark,
-      wishId: suggest.wishId || suggest.id || null,
-    })
-    persistWishStatus(suggest.wishId || suggest.id, 'scheduled')
-    refreshLocal()
-    goLandmark(suggest.landmark, suggest.title)
-    setRpg(null)
-    setOpenRec(null)
-    setDialog({ kind: 'hero', line: `已把「${suggest.title}」排進草稿。這只存在本機，不會寫入 Google 行事曆。` })
-    cheerUp('已放進草稿，隨時可以再調整。')
-  }
-
-  function skipGap(gap) {
-    const next = [...new Set([...skippedGaps, gap.id])]
-    setSkippedGaps(next)
-    saveSkip(store(), next)
-    const state = markRecCancelled(store(), gap.id)
-    setRecState(state)
-    setOpenRec(nextPendingId(recOrder, gap.id, state))
-    setSuggestOpen(false)
-    setRecNote('')
-  }
-
-  function agreeRec(day, gap, rec) {
-    const detail = buildRecDetail({ gap, rec, rhythmGaps })
-    setApproveDraft(buildApproveDraft({ gap: { ...gap, date: day }, rec: { ...rec, reason: detail?.reason } }))
-    setApproveError('')
-    setApproveSuccess(null)
-    setOpenRec(gap.id)
-  }
-
-  async function confirmApprove() {
-    if (!approveDraft) return
-    setApproveBusy(true)
-    setApproveError('')
-    try {
-      const result = await postCalendarApprove(approveRequestBody(approveDraft))
-      const state = markRecAgreed(store(), selectedRecId, { gap: selectedGap, rec: selectedRec, detail: selectedDetail })
-      setRecState(state)
-      addDraft(store(), {
-        title: approveDraft.title,
-        date: approveDraft.date,
-        start: approveDraft.start_time,
-        durationMin: selectedRec?.minutes,
-        landmark: selectedRec?.landmark,
-        status: 'confirmed',
-      })
-      refreshLocal()
-      await loadWeek({ refresh: true })
-      setApproveSuccess(result)
-      cheerUp('已寫入個人主曆。')
-    } catch (err) {
-      setApproveError(err?.message || '寫入主曆失敗，請稍後再試。')
-    } finally {
-      setApproveBusy(false)
-    }
-  }
-
-  function submitRecSuggestion() {
-    if (!selectedRecId || !recNote.trim()) return
-    const state = saveRecSuggestion(store(), selectedRecId, recNote)
-    setRecState(state)
-    setRecNote('')
-    setSuggestOpen(false)
-  }
-
-  function stepRec(dir) {
-    if (!pendingIds.length) return
-    const i = pendingIds.indexOf(selectedRecId)
-    const next = pendingIds[(i + dir + pendingIds.length) % pendingIds.length]
-    setOpenRec(next)
-    setSuggestOpen(false)
-  }
-
-  function askMiniChat() {
-    const text = input.trim()
-    if (!text) return
-    if (isCacheQuestion(text)) {
-      const line = cacheShortAnswer({
-        question: text,
-        gaps,
-        recs: Object.values(recByGapId),
-        rhythmGaps,
-      })
-      setChatAnswers(prev => [...prev, { id: `ans-${Date.now()}`, botId: chatSpeaker, name: personById(chatSpeaker)?.name || 'HY', text: line, kind: 'answer' }])
+  async function claimEgg(egg){setFeature({title:egg.title,quote:egg.description});try{await postClaimEgg({egg_id:egg.egg_id});await loadRpg()}catch(e){setStatus(errText(e))}}
+  async function persistWish(){
+    const title=input.trim();if(!title||wishBusy)return
+    setWishBusy(true);setStatus('')
+    try{
+      const data=wishToRemote({title,minutes:45,landmark:inferLandmark(title)})
+      if(wishOffline){addWish(storage(),{...data,minutes:45,landmark:inferLandmark(title)});setWishes(loadWishlist(storage()));setStatus('已存在本機，尚未同步。')}
+      else{await postWishlist(data);await loadWishes();setStatus('已加入任務書。')}
       setInput('')
-      return
-    }
-    setChatStatus('可以按「記一句感想」或「加入許願」，確認後才會寫入。')
+    }catch(e){setStatus(errText(e))}
+    finally{setWishBusy(false)}
   }
-
-  function pickChip(chipId) {
-    if (chipNeedsText(chipId) && !input.trim()) {
-      setChatStatus('先在輸入框寫一句，再按確認。')
-      return
-    }
-    setPendingChip(chipId)
-    setChatStatus('')
+  async function toggleQuest(wish,completed){
+    if(writeLock.current)return;writeLock.current=true;setQuestBusy(wish.id);setStatus('')
+    try{
+      if(wish.remote&&!wishOffline){const saved=await patchWishlist(wish.id,{completed});await loadWishes();setXpToast(xpToastText(saved.xp_delta));await loadRpg()}
+      else{setWishes(toggleWishCompleted(storage(),wish.id,completed));setStatus('本機任務已更新，未計入伺服器經驗值。')}
+    }catch(e){setStatus(errText(e))}
+    finally{writeLock.current=false;setQuestBusy('')}
   }
-
-  async function confirmChip() {
-    const chip = pendingChip
-    const text = input.trim()
-    setPendingChip(null)
-    try {
-      if (chip === 'note') {
-        const saved = await postLifeLog(buildUserNotePayload({
-          text, date: pickedDate, time: hm, landmark: selectedLm,
-        }))
-        const item = normalizeLifeLogPayload({ items: [saved] })[0]
-        if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
-        setChatNotes(prev => [...prev, { id: `note-${Date.now()}`, botId: 'hy', name: 'HY', text, kind: 'note' }])
-        setChatStatus('已寫入生活日記。')
-      } else if (chip === 'wish') {
-        await persistWish({ title: text, minutes: 45, landmark: selectedLm })
-        setChatStatus(wishOffline ? '已存在本機許願清單。' : '已加入許願清單。')
-      } else if (chip === 'blank') {
-        const saved = await postLifeLog(buildBlankEveningPayload({ date: pickedDate, time: '20:00' }))
-        const item = normalizeLifeLogPayload({ items: [saved] })[0]
-        if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
-        const next = { ...blankEvenings, [pickedDate]: true }
-        setBlankEvenings(next)
-        saveBlank(store(), next)
-        const evening = weekGaps.filter(g => g.date === pickedDate && (hmToMin(g.start) ?? 0) >= 18 * 60)
-        let state = recState
-        for (const gap of evening) state = markRecCancelled(store(), gap.id)
-        setRecState(state)
-        setChatStatus('今晚已留空，晚間推薦先保留。')
-      }
-      setInput('')
-    } catch (err) {
-      setChatStatus(err?.message || '寫入失敗，請稍後再試。')
-    }
+  async function removeTask(wish){
+    if(writeLock.current||!window.confirm('移除這筆許願任務？'))return;writeLock.current=true;setQuestBusy(wish.id)
+    try{if(wish.remote&&!wishOffline){await deleteWishlist(wish.id);await loadWishes()}else{removeWish(storage(),wish.id);setWishes(loadWishlist(storage()))}}
+    catch(e){setStatus(errText(e))}finally{writeLock.current=false;setQuestBusy('')}
   }
-
-  const miniChatProps = {
-    speaker: chatSpeaker,
-    speakers: chatSpeakers,
-    bubbles: chatBubbles,
-    input,
-    setInput,
-    pendingChip,
-    onPickSpeaker: setChatSpeaker,
-    onChip: pickChip,
-    onConfirmChip: confirmChip,
-    onCancelChip: () => setPendingChip(null),
-    onAsk: askMiniChat,
-    status: chatStatus || cheer,
+  function savedMemory(item){lifeRequest.current++;const normalized=normalizeLifeLogPayload({items:[item]});setLogs(prev=>applyLifeLogDelta(prev,normalized).items);setXpToast(xpToastText(item.xp_delta));loadRpg().catch(()=>{});loadLifeLogs()}
+  useEffect(()=>{if(!xpToast)return;const t=setTimeout(()=>setXpToast(''),2400);return()=>clearTimeout(t)},[xpToast])
+  async function blankEvening(){try{const saved=await postLifeLog(buildBlankEveningPayload({date:today,time:'20:00'}));savedMemory(saved);setStatus('今晚留空已記錄，不會修改行事曆。')}catch(e){setStatus(errText(e))}}
+  function ask(){const question=input.trim();if(!question)return;if(!readyToday){setReply('行程尚未完整同步，無法確認空檔；可前往 Bot 私訊。');setInput('');return}setReply(cacheShortAnswer({question,gaps:readyToday?freeWindows(todayEvents,today,{from:Math.max(480,hmToMin(hm)),min:90}):[],recs,rhythmGaps:[]})||'可以先加入許願，或前往 Bot 私訊。');setInput('')}
+  function chooseRec(rec){if(!gap)return;setApprove({...buildApproveDraft({gap,rec}),wishId:rec.remote?rec.id:null});setApproveError('');setApproveSuccess(null);setGap(null)}
+  async function confirmApprove(){
+    if(!approve||approveLock.current)return
+    approveLock.current=true;setApproveBusy(true);setApproveError('')
+    try{
+      const freshPayload=await fetchWeekSchedule({start:approve.date,days:1,refresh:true})
+      const fresh=normalizeWeekPayload(freshPayload)
+      if(!completeSchedule(freshPayload)||!fresh||!canBook(eventsOn(fresh,approve.date),approve,taipeiYmd(),taipeiHm()))throw Error('此時段已變更或有重疊，請重新選擇空檔。')
+      const result=await postCalendarApprove(approveRequestBody(approve));setApproveSuccess(result)
+      if(approve.wishId){try{await patchWishlist(approve.wishId,{status:"scheduled"});await loadWishes()}catch{setStatus("主曆已寫入，任務狀態尚未同步。")}}
+      loadWeek(true).catch(()=>{})
+      if(mode==='calendar'){const p=await fetchWeekSchedule({start:calStart,days:7,refresh:true}).catch(()=>null);const rows=normalizeWeekPayload(p);if(rows){setCalEvents(rows);setCalReady(completeSchedule(p)&&p.week_end>=addDays(calStart,6))}}
+    }catch(e){setApproveError(errText(e))}
+    finally{approveLock.current=false;setApproveBusy(false)}
   }
-  const miniChat = (
-    <MiniChat {...miniChatProps} />
-  )
+  const calRows=day=>withoutEmptySlots(eventsOn(calEvents||[],day))
+  const selectedDayRows=pickedDay?calRows(pickedDay):[]
+  const selectedGaps=pickedDay&&calReady?freeWindows(selectedDayRows,pickedDay,{min:30}):[]
+  const canRecommend=g=>g.date>today||(g.date===today&&hmToMin(g.end)>hmToMin(hm))
+  function openGap(g){const start=g.date===today?Math.max(hmToMin(g.start),hmToMin(hm)):hmToMin(g.start);if(hmToMin(g.end)-start<15)return;setPickedDay(null);setGap({...g,start:`${String(Math.floor(start/60)).padStart(2,'0')}:${String(start%60).padStart(2,'0')}`,minutes:hmToMin(g.end)-start})}
 
-  async function postNote(text) {
-    const saved = await postLifeLog(buildUserNotePayload({
-      text, date: pickedDate, time: hm, landmark: selectedLm,
-    }))
-    const item = normalizeLifeLogPayload({ items: [saved] })[0]
-    if (item) setLifeLogs(prev => applyLifeLogDelta(prev, [item]).items)
-    setChatNotes(prev => [...prev, { id: `note-${Date.now()}`, botId: 'hy', name: 'HY', text, kind: 'note' }])
-    bumpXp(saved?.xp_delta || { experience: 1, capability: 0 })
-  }
-
-  const overlays = (
-    <>
-      {npcTalk && (
-        <RpgDialog
-          npc={npcTalk}
-          reply={npcReply}
-          onQuickReply={item => setNpcReply(item.reply)}
-          onOpenCard={() => setFeature({
-            kind: 'npc',
-            title: npcTalk.feature_card.title,
-            quote: npcTalk.feature_card.quote,
-            imageUrl: npcTalk.feature_card.image_url,
-          })}
-          onDeepChat={() => {
-            const path = deepChatPath(npcTalk.bot_id)
-            if (path) navigate(path)
-            else setNpcReply(npcTalk.deep_chat_hint)
-          }}
-          onClose={() => { setNpcTalk(null); setNpcReply('') }}
-        />
-      )}
-      {feature && (
-        <FeatureCard
-          title={feature.title}
-          quote={feature.quote}
-          imageUrl={feature.imageUrl}
-          lines={feature.lines || []}
-          photos={feature.photos || []}
-          note={feature.kind === 'diary' && diary.user_note ? `你寫過：${diary.user_note}` : ''}
-          noteValue={diaryNote}
-          onNoteChange={setDiaryNote}
-          onSaveNote={feature.kind === 'diary' ? saveDiaryNote : null}
-          onClose={() => setFeature(null)}
-        />
-      )}
-      <LifeLogDrawer
-        open={drawerOpen}
-        onOpen={() => setDrawerOpen(true)}
-        onClose={() => setDrawerOpen(false)}
-        text={drawerText}
-        setText={setDrawerText}
-        photoPreview={drawerPhoto?.preview}
-        onPickPhoto={pickDrawerPhoto}
-        onClearPhoto={() => setDrawerPhoto(null)}
-        recording={recording}
-        onToggleRecord={toggleRecord}
-        voiceHint={voiceHint}
-        status={drawerStatus}
-        busy={drawerBusy}
-        onSubmitNote={() => submitDrawer('note')}
-        onSubmitWish={() => submitDrawer('wish')}
-      />
-      {xpToast && <div className="hc-xptoast" role="status">{xpToast}</div>}
-    </>
-  )
-
-  if (mobile) {
-    return (
-      <MobileHyCity
-        today={today}
-        pickedDate={pickedDate}
-        setPickedDate={setPickedDate}
-        mode={mode}
-        onChangeMode={changeMode}
-        hm={hm}
-        weather={weather}
-        loading={loading}
-        offline={offline}
-        wishOffline={wishOffline}
-        refreshAll={refreshAll}
-        domains={domains}
-        todayRhythm={todayRhythm}
-        weekBal={weekBal}
-        weekDays={weekDays}
-        weekDayRows={weekDayRows}
-        weekStart={weekStart}
-        dayEvents={dayEvents}
-        timelineEvents={timelineEvents}
-        gaps={gaps}
-        skippedGaps={skippedGaps}
-        recByGapId={recByGapId}
-        briefView={briefView}
-        chatBubbles={chatBubbles}
-        wishes={wishes}
-        lifeLogs={lifeLogs}
-        activity={activity}
-        dayHero={dayHero}
-        dayTrail={dayTrail}
-        dayStops={dayStops}
-        dayVisited={dayVisited}
-        pingIds={pingIds}
-        selectedLm={selectedLm}
-        mood={mood}
-        festival={festival}
-        weekHero={weekHero}
-        weekTrail={weekTrail}
-        weekVisited={weekVisited}
-        weekHeat={weekHeat}
-        visitCounts={visitCounts}
-        weekReplayPath={weekReplayPath}
-        replay={replay}
-        setReplay={setReplay}
-        rhythmGaps={rhythmGaps}
-        rowsOnDate={dayRows}
-        approveDraft={approveDraft}
-        approveBusy={approveBusy}
-        approveError={approveError}
-        approveSuccess={approveSuccess}
-        onConfirmApprove={confirmApprove}
-        onCancelApprove={() => { setApproveDraft(null); setApproveSuccess(null); setApproveError('') }}
-        onOpenApprove={agreeRec}
-        onPickLandmark={id => { goLandmark(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
-        onPickBot={openBot}
-        onPickPing={openPing}
-        persistWish={persistWish}
-        postNote={postNote}
-        miniChatProps={miniChatProps}
-        quotaStatus={quotaStatus}
-        npcStage={npcStage}
-        rpgState={rpgState}
-        diary={diary}
-        onOpenDiary={() => setFeature({
-          kind: 'diary',
-          title: '主角冒險日記',
-          lines: diaryFullLines(diary),
-          photos: diaryPhotos(diary),
-        })}
-        onToggleQuest={toggleQuest}
-        onPickEgg={claimEgg}
-        overlays={overlays}
-        weekSummary={weekSummary}
-        weekFootprints={weekFootprints}
-        replayLabel={replayLabel}
-        calDayOpen={calDayOpen}
-        setCalDayOpen={setCalDayOpen}
-        replayDay={replayDay}
-        onJumpReplayDay={jumpReplayDay}
-      />
-    )
-  }
-
-  return (
-    <div className="hc-page">
-      <header className="hc-status">
-        <div className="hc-status-left">
-          <div className="hc-modes" role="tablist" aria-label="檢視模式">
-            {MODES.map(m => (
-              <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} className={'hc-mode' + (mode === m.id ? ' is-on' : '')} onClick={() => setMode(m.id)}>{m.label}</button>
-            ))}
-          </div>
-          <time className="hc-date">{formatMdWeek(pickedDate)}</time>
-        </div>
-        <div className="hc-domaincaps" aria-label={mode === 'day' ? '今日四大領域' : '本週四大領域'}>
-          {domains.map(d => (
-            <span key={d.id} className="hc-domaincap" title={`${d.hint}。${mode === 'day' ? '今日' : '本週'}共 ${d.count} 件。`}>
-              {d.label} {d.count}
-            </span>
-          ))}
-          {mode === 'day' && (
-            <span className="hc-pacepill">已排 {formatHours(todayRhythm.busyH)}h · 留白 {formatHours(todayRhythm.freeH)}h</span>
-          )}
-        </div>
-        <div className="hc-status-right">
-          <WeekBattery variant="city" status={quotaStatus} />
-          {mode === 'day' && <RpgHud rpg={rpgState} />}
-          <span className="hc-weatherpill">新竹 {weather.temp != null ? `${Math.round(weather.temp)}°` : '—'} · {weather.label}</span>
-          {season && <span className="hc-festpill">{season}</span>}
-          <button type="button" className="hc-btn" onClick={refreshAll}>重新整理</button>
-        </div>
-      </header>
-
-      {(offline || loading || wishOffline) && (
-        <p className="hc-offline" role="status">
-          {loading ? '正在讀取本週行程…' : (wishOffline ? '離線本機模式' : '未連線')}
-        </p>
-      )}
-
-      {mode === 'day' && (
-        <section className="hc-card hc-timeline-bar">
-          <div className="hy-card-head hc-adv-head"><h2 className="hc-title">今日冒險路線</h2><span className="hy-note">{formatMdWeek(pickedDate)}</span></div>
-          <AdventureTimeline
-            events={timelineEvents}
-            gaps={gaps.filter(g => !skippedGaps.includes(g.id))}
-            nightRest={nightRest}
-            hm={pickedDate === today ? hm : '12:00'}
-            isToday={pickedDate === today}
-            onPickGap={gap => draftSuggest(matched || HEAL_CARDS[2], gap)}
-            onPickEvent={ev => setDialog({ kind: 'hero', line: `${ev.start} ${ev.title}${ev.note ? `。${ev.note}` : ''}` })}
-          />
+  return <div className="hc5-page">
+    <header className="hc5-header"><div className="hc5-brand"><span>✦</span><b>HY City</b><small>{formatMdWeek(today)}</small></div>
+      <nav className="hc5-tabs" aria-label="HY City 分頁">{CITY_TABS.map(tab=><button key={tab.id} className={mode===tab.id?'active':''} aria-current={mode===tab.id?'page':undefined} onClick={()=>changeMode(tab.id)}>{tab.label}</button>)}</nav>
+      <div className="hc5-top-right">{mode==='day'&&<WeekBattery variant="city" status={quota}/>}<button className="hc5-icon" onClick={()=>refreshAll(true)} disabled={loading} title="同步資料" aria-label="同步資料"><RefreshCw size={18}/></button>{mode==='day'&&<button className="hc5-quest-button" onClick={()=>setQuestOpen(true)} aria-label="開啟今日任務書"><ScrollText size={19}/><span>任務書</span><b>{openTasks.length}</b></button>}</div>
+    </header>
+    {mode==='day'&&<>
+      <Timeline nodes={nodes} knownLocation={knownLocation} ready={readyToday} onGap={openGap} onEvent={e=>setDetail({title:e.title,event:e})}/>
+      <div className="hc5-day-layout">
+        <section className="hc5-panel hc5-city-card"><div className="hc5-section-head"><h2><Compass size={18}/> 今日城鎮</h2><small>{weather?.temp!=null?weather.temp+'° · ':''}{hm}</small></div>
+          <CityMap gameStyle hero={hero} trail={readyToday?trailSpots(highlightEvents(todayEvents)):[]} onPickLandmark={pickLandmark} onPickBot={openBot} onPickHero={openDiary} onPickEgg={claimEgg} selected={scene?.landmark} mobileMap={mobile} mapDate={today} weather={weather} festival={detectFestival(today)} npcs={npcStage.npcs} worldState={rpg.world_state} easterEggs={rpg.easter_eggs}/>
+          <div className="hc5-map-footer"><span>✦ {scene?'城鎮探索（虛擬）':knownLocation}</span>{scene&&<button onClick={()=>setScene(null)}>回到今日</button>}<small>虛線為預定路線</small></div>
         </section>
-      )}
-
-      {mode === 'week' && (
-        <section className="hc-card">
-          <h2 className="hc-title">這一週的節奏</h2>
-          <div className="hc-week-balance" aria-label="本週平衡總覽">
-            <span>總忙碌 {formatHours(weekBal.busyH)}h</span>
-            <span>總留白 {formatHours(weekBal.freeH)}h</span>
-            <span>最重領域 {weekBal.topDomain}</span>
-          </div>
-          <div className="hc-week">
-            {weekDays.map((day, idx) => {
-              const rows = weekDayRows[idx]
-              const theme = dayTheme(rows, day)
-              const rhythm = dayRhythm(rows)
-              const busyPct = Math.round((rhythm.busyMin / Math.max(1, rhythm.busyMin + rhythm.freeMin)) * 100)
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  data-day={day}
-                  className={'hc-week-day' + (day === today ? ' is-today' : '') + (weekPickedDay === day ? ' is-picked' : '')}
-                  onClick={() => jumpReplayDay(day)}
-                >
-                  <span>週{WEEKDAY[weekdayUtc(day)]}</span>
-                  <span className="hc-week-title">
-                    <b>{theme.title}</b>
-                    {dayHasConflict(rows) && <i className="hc-week-conflict">有衝突</i>}
-                  </span>
-                  {theme.items.length ? theme.items.map(line => <small key={line}>{line}</small>) : <small>{theme.blank}</small>}
-                  <small>忙碌 {formatHours(rhythm.busyH)}h / 自由 {formatHours(rhythm.freeH)}h</small>
-                  <span className="hc-week-bar" aria-hidden="true"><b style={{ width: `${busyPct}%` }} /><span style={{ width: `${100 - busyPct}%` }} /></span>
-                  <small className="hc-week-count">{theme.count ? `${theme.count} 件重點` : '0 件重點'}</small>
-                </button>
-              )
-            })}
-          </div>
+        <aside className="hc5-side"><section className="hc5-panel hc5-dialog"><div className="hc5-section-head"><h2><MessageCircle size={18}/> 城市對話</h2><small>{npcStage.missing?'城鎮提示':'今日 Bot'}</small></div>
+          <div className="hc5-dialog-cast"><IslandPortrait id="hy" name="HY" size={70}/><span>··· ♡ ···</span>{todayNpc&&<IslandPortrait id={todayNpc.bot_id} name={todayNpc.name} size={70}/>}</div>
+          <div className="hc5-speech"><b>{todayNpc?.name||'HY'}</b><p>{reply||todayNpc?.dialogue||'今天想做點什麼？'}</p></div>
+          <div className="hc5-quick">{todayNpc?.quick_replies?.map(q=><button key={q.id} onClick={()=>setReply(q.reply)}>{q.label}</button>)}{todayNpc?.feature_card&&<button onClick={()=>setFeature({title:todayNpc.feature_card.title,quote:todayNpc.feature_card.quote,imageUrl:todayNpc.feature_card.image_url})}>今日圖卡</button>}{deepChatPath(todayNpc?.bot_id)&&<Link to={deepChatPath(todayNpc.bot_id)}>私訊深聊 ›</Link>}</div>
+          <form className="hc5-wish" onSubmit={e=>{e.preventDefault();persistWish()}}><input value={input} onChange={e=>setInput(e.target.value)} maxLength={80} placeholder="想做什麼？許個願…" aria-label="許願／對話"/><button className="hc5-btn primary" disabled={wishBusy||!input.trim()} type="submit">＋ 許願</button><button className="hc5-btn" type="button" disabled={!input.trim()} onClick={ask}>對話</button></form>
+          <div className="hc5-nearby">{npcStage.npcs.map(n=><button key={n.bot_id} onClick={()=>openBot(n.bot_id)}><IslandPortrait id={n.bot_id} name={n.name} size={42}/><span>{n.name}</span></button>)}</div>
         </section>
-      )}
-
-      {mode === 'day' && (
-        <div className="hc-layout is-day">
-          <CityMap
-            hero={dayHero}
-            trail={dayTrail}
-            trailStops={dayStops}
-            weather={weather}
-            festival={festival}
-            selected={selectedLm}
-            pingIds={pingIds}
-            wishPin={wishPin}
-            expression={mood.expression}
-            walking={!!dayHero.moving}
-            mapKind="day"
-            mapDate={pickedDate}
-            visitedIds={dayVisited}
-            npcs={npcStage.npcs}
-            worldState={rpgState.world_state}
-            easterEggs={rpgState.easter_eggs}
-            onPickEgg={claimEgg}
-            onPickLandmark={id => { goLandmark(id); setDialog({ kind: 'hero', line: `${landmarkById(id).name}。${landmarkById(id).hint}` }) }}
-            onPickBot={openBot}
-            onPickPing={openPing}
-          />
-          <div className="hc-panel">
-            <DiaryCard
-              diary={diary}
-              onOpen={() => setFeature({
-                kind: 'diary',
-                title: '主角冒險日記',
-                lines: diaryFullLines(diary),
-                photos: diaryPhotos(diary),
-              })}
-            />
-            <section className="hc-card hc-recap is-evening">
-              <div className="hy-card-head">
-                <h2 className="hc-title">今日 3 行小報</h2>
-                <span className={'hc-src-tag' + (briefView.source === 'live' ? ' is-live' : '')}>{briefView.label}</span>
-              </div>
-              <ol className="hc-recap-lines">{briefView.lines.map(line => <li key={line}>{line}</li>)}</ol>
-            </section>
-
-            <SideQuestList
-              wishes={wishes}
-              wishOffline={wishOffline}
-              onToggle={toggleQuest}
-              onSchedule={wish => draftSuggest(wish, gaps[0])}
-            />
-            <section className="hc-card hc-nearcard">
-              <div className="hc-nearhead">
-                <h2 className="hc-title">附近 Bot</h2>
-                <div className="hc-near">
-                  {(nearby.length ? nearby : []).map(bot => (
-                    <button key={bot.id} type="button" className="hc-near-item" onClick={() => openBot(bot.id)}>
-                      <PixelPortrait id={bot.id} name={bot.name} size={28} expression={mood.expression} ping={bot.ping} showExpr={false} />
-                      <span>{bot.name}</span>
-                    </button>
-                  ))}
-                  {nearby.length === 0 && <p className="hy-note">這一站暫時沒有附近的 Bot。</p>}
-                </div>
-              </div>
-            </section>
-            {miniChat}
-          </div>
-        </div>
-      )}
-
-      {mode === 'week' && (
-        <div className="hc-layout is-week">
-          <section className="hc-card hc-mapcard">
-            <h2 className="hc-title">每週城市足跡</h2>
-            <CityMap
-              showHero
-              hero={weekHero}
-              trail={weekTrail}
-              weather={weather}
-              visitCounts={visitCounts}
-              pingIds={[]}
-              mapKind="week"
-              mapDate={weekPickedDay || weekStart}
-              weekStart={weekStart}
-              festival={festival}
-              visitedIds={weekVisited}
-              heatEdges={weekHeat}
-              highlightTrail={weekPickedDay ? weekTrail : null}
-              stayNote={replay.playing ? '' : stayNote(weekStay.id)}
-              replay={{ ...replay, path: weekReplayPath }}
-              expression="happy"
-              walking={false}
-              onPickLandmark={id => { setSelectedLm(id) }}
-            />
-            <div className="hc-replaybar">
-              <p className="hc-replaycap" role="status">{replay.playing || replay.paused || replay.progress > 0 ? replayLabel.line : '按重播，依序看每天足跡。'}</p>
-              <button
-                type="button"
-                className="hc-btn is-primary"
-                onClick={() => setReplay(r => r.playing && !r.paused
-                  ? { ...r, paused: true }
-                  : { playing: true, paused: false, progress: r.progress >= 1 ? 0 : r.progress })}
-              >
-                {replay.playing && !replay.paused ? '暫停' : (replay.paused ? '繼續' : '▶ 重播本週')}
-              </button>
-            </div>
-          </section>
-          <div className="hc-panel">
-            <GrowthMetrics title="能力提升" items={weekSummary.capability_growth.items} />
-            <GrowthMetrics title="體驗提升" items={weekSummary.experience_growth.items} />
-            <TimeMetrics buckets={weekSummary.time_distribution.buckets} />
-            <section className="hc-card">
-              <h2 className="hc-title">下週重點</h2>
-              {weekSummary.next_week.note && <p className="hy-note">{weekSummary.next_week.note}</p>}
-              {(weekSummary.next_week.rows || []).length === 0 && !weekSummary.next_week.note && <p className="hy-note">下週還沒有特別行程。</p>}
-              <ul className="hc-next7">
-                {(weekSummary.next_week.rows || []).map(row => (
-                  <li key={row.id || `${row.date}-${row.start}-${row.title}`}>
-                    <b>{String(row.date || '').slice(5)} {row.start || ''}</b>
-                    <span>{row.title}</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className="hc-card">
-              <h2 className="hc-title">本週節奏缺口</h2>
-              {rhythmGaps.length === 0 && <p className="hy-note">這週各面向都有排到，維持就好。</p>}
-              {rhythmGaps.map(gap => (
-                <div key={gap.id} className="hc-gapneed">
-                  <p>{gap.text}</p>
-                  <button type="button" className="hc-btn is-primary" onClick={() => { persistWish(gap.wish); cheerUp('已加入許願清單。') }}>加入許願</button>
-                </div>
-              ))}
-            </section>
-            {miniChat}
-          </div>
-        </div>
-      )}
-
-      {mode === 'calendar' && (
-        <div className="hc-cal">
-          <section className="hc-card">
-            <div className="hc-calrange" role="tablist" aria-label="行事曆區間">
-              {CAL_RANGES.map(r => (
-                <button key={r.id} type="button" className={calRange === r.id ? 'is-on' : ''} onClick={() => { setCalRange(r.id); setCalDayOpen(false) }}>{r.label}</button>
-              ))}
-            </div>
-            {!calDayOpen && (
-              <WeekTimeGrid
-                days={calDays}
-                rowsOnDate={dayRows}
-                today={today}
-                onPickDay={day => { setPickedDate(day); setCalDayOpen(true) }}
-              />
-            )}
-            {calDayOpen && (
-              <>
-                <div className="hc-caldayhead">
-                  <button type="button" className="hc-btn" onClick={() => setCalDayOpen(false)}>返回 7 天全貌</button>
-                  <h2 className="hc-title">{formatMdWeek(pickedDate)} 明細</h2>
-                </div>
-                <div className="hc-cal-grid is-day">
-                  <div className="hc-cal-h" />
-                  <div className="hc-cal-h">週{WEEKDAY[weekdayUtc(pickedDate)]} {pickedDate.slice(8)}</div>
-                  {HOURS.map(hour => (
-                    <CalendarRow
-                      key={hour}
-                      hour={hour}
-                      days={[pickedDate]}
-                      weekEvents={weekEvents}
-                      drafts={drafts}
-                      wishes={wishes}
-                      recByGapId={recByGapId}
-                      skippedGaps={skippedGaps}
-                      recState={recState}
-                      selectedRecId={selectedRecId}
-                      primaryMap={primaryMap}
-                      openConflict={openConflict}
-                      today={today}
-                      hm={hm}
-                      recLabel={recSource.label}
-                      blankEvenings={blankEvenings}
-                      onToggleConflict={id => setOpenConflict(v => v === id ? null : id)}
-                      onPickPrimary={(cluster, eventId) => {
-                        const key = clusterKey(cluster)
-                        setPrimaryMap(savePrimaryChoice(store(), key, eventId))
-                      }}
-                      onOpenRec={id => { setOpenRec(id); setSuggestOpen(false); setMode('calendar') }}
-                      onDropWish={(day, gap, wish) => { setPickedDate(day); draftSuggest(wish, gap, day) }}
-                    />
-                  ))}
-                </div>
-                <div className="hc-m-tl hc-caldaylist">
-                  {calDayTimeline.map(row => (
-                    row.type === 'event' ? (
-                      <article key={row.id} className="hc-m-tlitem">
-                        <time>{row.start}</time>
-                        <i className="hc-m-bar" data-d={row.domain} />
-                        <div><b>{row.title}</b></div>
-                      </article>
-                    ) : (
-                      <article key={row.id} className="hc-m-tlitem is-gap">
-                        <time>{row.start}</time>
-                        <i className="hc-m-bar" data-d="personal" />
-                        <div>
-                          <b>{row.rec?.title || `空檔 ${row.hours}h`}</b>
-                          <button type="button" className="hc-btn is-primary" onClick={() => row.gap && agreeRec(pickedDate, row.gap, row.rec || { title: '留一段空白', minutes: 45, landmark: 'park' })}>同意這段推薦</button>
-                        </div>
-                      </article>
-                    )
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-          <aside className="hc-panel hc-wishpane">
-            <section className="hc-card hc-recdetail">
-              <div className="hc-recnav">
-                <h2 className="hc-title">待審推薦詳情卡</h2>
-                <span>{recTotal ? `${recIndex + 1}/${recTotal}` : '0/0'}</span>
-              </div>
-              <span className={'hc-src-tag' + (recSource.source === 'live' && selectedRec?.live ? ' is-live' : '')}>
-                {selectedRec?.live ? 'AI 推薦' : recSource.label}
-              </span>
-              <div className="hc-recnav">
-                <button type="button" className="hc-btn" onClick={() => stepRec(-1)}>‹ 上一張</button>
-                <button type="button" className="hc-btn" onClick={() => stepRec(1)}>下一張 ›</button>
-              </div>
-              {!selectedDetail && <p className="hy-note">目前沒有待審的未來推薦空檔。</p>}
-              {selectedDetail && (
-                <>
-                  <p className="hc-speech">{selectedDetail.title}</p>
-                  <p className="hy-note">{selectedDetail.range}</p>
-                  <div className="hc-recbot">
-                    <PixelPortrait id={selectedDetail.botId} name={selectedDetail.bot} size={36} showExpr={false} />
-                    <b>{selectedDetail.bot}</b>
-                  </div>
-                  <div className="hc-rectags">
-                    <span><PlaceIcon landmark={selectedDetail.landmark} title={selectedDetail.title} /> {selectedDetail.place}</span>
-                    <span>{selectedDetail.domainLabel}</span>
-                  </div>
-                  <p>{selectedDetail.reason}</p>
-                  {recStatus(recState, selectedDetail.id) === 'agreed' && <p className="hy-note">已同意，並在確認後寫入個人主曆。</p>}
-                  {recState[selectedDetail.id]?.suggestion && <p className="hy-note">已記下你的建議：{recState[selectedDetail.id].suggestion}</p>}
-                  {recStatus(recState, selectedDetail.id) !== 'agreed' && (
-                    <div className="hc-actions hc-rec-cta">
-                      <button type="button" className="hc-btn is-primary" onClick={() => selectedGap && selectedRec && agreeRec(selectedGap.date, selectedGap, selectedRec)}>同意</button>
-                      <button type="button" className="hc-btn" onClick={() => selectedGap && skipGap(selectedGap)}>取消</button>
-                      <button type="button" className="hc-btn" onClick={() => setSuggestOpen(v => !v)}>給建議</button>
-                    </div>
-                  )}
-                  {suggestOpen && recStatus(recState, selectedDetail.id) !== 'agreed' && (
-                    <form className="hc-recsuggest" onSubmit={e => { e.preventDefault(); submitRecSuggestion() }}>
-                      <input value={recNote} onChange={e => setRecNote(e.target.value)} placeholder="例如：改 30 分鐘" aria-label="推薦調整建議" />
-                      <button type="submit" className="hc-btn is-primary">送出建議</button>
-                    </form>
-                  )}
-                </>
-              )}
-            </section>
-            <section className="hc-card">
-              <h2 className="hc-title">快速許願清單</h2>
-              <p className="hy-note">{wishOffline ? '離線本機模式。' : '跨裝置同步。'}拖到未來空檔，或按一下排進草稿。未確認前不會寫入主曆。</p>
-              <div className="hc-quick">
-                {(openWishes.length ? openWishes : HEAL_CARDS).map(w => (
-                  <button
-                    key={w.id || w.title}
-                    type="button"
-                    draggable
-                    onDragStart={e => { setDragWish(w); e.dataTransfer.setData('application/json', JSON.stringify(w)) }}
-                    onClick={() => {
-                      const gap = calGaps[0]
-                      if (gap) draftSuggest(w, gap, gap.date)
-                    }}
-                  >
-                    <span>
-                      <PlaceIcon landmark={w.landmark} title={w.title} /> {w.title}
-                      <small style={{ display: 'block' }}>{w.minutes}分 · {landmarkById(w.landmark).short}</small>
-                    </span>
-                    <span>排入</span>
-                  </button>
-                ))}
-              </div>
-              <form className="hc-input" onSubmit={e => { e.preventDefault(); if (input.trim()) { persistWish({ title: input.trim(), minutes: 45 }); setInput('') } }}>
-                <input value={input} onChange={e => setInput(e.target.value)} placeholder="新增一個想做的事" aria-label="許願內容" />
-                <button type="submit" className="hc-btn is-primary">加入</button>
-              </form>
-            </section>
-            <section className="hc-card">
-              <h2 className="hc-title">未來 7 天四領域平衡</h2>
-              <div className="hc-domainbars">
-                {next7Bars.map(d => (
-                  <div key={d.id} className="hc-domainbar">
-                    <span>{d.label}</span>
-                    <i><b style={{ width: `${d.pct}%` }} /></i>
-                    <em>{d.count} 件 · {formatHours(d.hours)}h{d.allDayCount ? ` · 全天 ${d.allDayCount}` : ''}</em>
-                  </div>
-                ))}
-              </div>
-            </section>
-            {miniChat}
-          </aside>
-        </div>
-      )}
-
-      {rpg && (
-        <div className="hc-rpgmask" role="dialog" aria-label="雙人對話">
-          <div className="hc-rpgbox">
-            <div className="hc-rpg-pair">
-              <div className="hc-face"><PixelPortrait id="hy" name="HY" size={80} expression={mood.expression} /><span>HY</span></div>
-              <p className="hc-speech">{rpg.line}</p>
-              <div className="hc-face">
-                <PixelPortrait id={rpg.botId} name={rpg.name} size={80} expression="happy" />
-                <span>{rpg.name}</span>
-                <i className="hc-botdot" style={{ background: personById(rpg.botId)?.color }} />
-              </div>
-            </div>
-            <div className="hc-actions">
-              <button type="button" className="hc-btn is-primary" onClick={() => draftSuggest(rpg.suggest, gaps[0])}>試排進草稿</button>
-              <button type="button" className="hc-btn" onClick={() => { persistWish(rpg.suggest); setRpg(null); setDialog({ kind: 'hero', line: `已把「${rpg.suggest.title}」存進許願清單。` }); cheerUp('已收進許願清單。') }}>存進許願清單</button>
-              <button type="button" className="hc-btn" onClick={() => { setRpg(null); setDialog({ kind: 'hero', line: gentleSkipNote(rpg.botId === 'wade' ? 'gym' : '') }); cheerUp('先跳過也沒關係。') }}>先跳過</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ApproveDialog
-        draft={approveDraft}
-        busy={approveBusy}
-        error={approveError}
-        success={approveSuccess}
-        onConfirm={confirmApprove}
-        onCancel={() => { setApproveDraft(null); setApproveSuccess(null); setApproveError('') }}
-      />
-      {dialog && !rpg && !npcTalk && (
-        <p className="hc-toast" role="status">{dialog.line}</p>
-      )}
-      {mode === 'day' && overlays}
-    </div>
-  )
-}
-
-function CalendarRow({
-  hour, days, weekEvents, drafts, recByGapId, skippedGaps, recState, selectedRecId, primaryMap,
-  openConflict, today, hm, onToggleConflict, onPickPrimary, onOpenRec, onDropWish, recLabel, blankEvenings,
-}) {
-  return (
-    <>
-      <div className="hc-cal-t">{String(hour).padStart(2, '0')}:00</div>
-      {days.map(day => {
-        const evs = visibleRows(weekEvents, drafts, day)
-        const clusters = clusterOverlaps(evs)
-        const gaps = findExploreGaps(evs, day).filter(g => !skippedGaps.includes(g.id) && recStatus(recState, g.id) !== 'cancelled' && isFutureGap(g, today, hm))
-        const hourClusters = clusters.filter(c => {
-          const primary = pickPrimaryEvent(c.events, primaryMap[clusterKey(c)])
-          const s = hmToMin(primary?.start)
-          return s != null && s >= hour * 60 && s < (hour + 1) * 60
-        })
-        const gap = gaps.find(g => {
-          const s = hmToMin(g.start)
-          if (blankEvenings?.[day] && s != null && s >= 18 * 60) return false
-          return s != null && s >= hour * 60 && s < (hour + 1) * 60
-        })
-        const agreedHere = Object.values(recState || {}).filter(row => row?.status === 'agreed' && row.gap?.date === day && (() => {
-          const s = hmToMin(row.gap.start)
-          return s != null && s >= hour * 60 && s < (hour + 1) * 60
-        })())
-        const rec = gap ? recByGapId?.[gap.id] : null
-        const showPending = gap && rec && recStatus(recState, gap.id) !== 'agreed'
-        return (
-          <div
-            key={day + hour}
-            className="hc-cal-cell"
-            onDragOver={e => { if (gap) e.preventDefault() }}
-            onDrop={e => {
-              e.preventDefault()
-              if (!gap) return
-              try {
-                const raw = e.dataTransfer.getData('application/json')
-                if (raw) onDropWish(day, gap, JSON.parse(raw))
-              } catch { /* 略過 */ }
-            }}
-          >
-            {hourClusters.map(cluster => {
-              const key = clusterKey(cluster)
-              const primary = pickPrimaryEvent(cluster.events, primaryMap[key])
-              const others = cluster.events.filter(e => e.id !== primary.id)
-              return (
-                <div key={key} className="hc-evwrap">
-                  <button type="button" className="hc-ev" data-k={primary.landmark} data-cal={primary.calendar}>
-                    <span className="hc-ev-top">
-                      <PlaceIcon landmark={primary.landmark} title={primary.title} />
-                      {primary.title}
-                    </span>
-                    <small>{primary.start}–{primary.end}</small>
-                    <BotBadge botId={primary.bot} name={personById(primary.bot)?.name} />
-                  </button>
-                  {others.length > 0 && (
-                    <button type="button" className="hc-conflict" onClick={() => onToggleConflict(key)}>
-                      另有 {others.length} 筆衝突 {openConflict === key ? '▴' : '▾'}
-                    </button>
-                  )}
-                  {openConflict === key && others.map(ev => (
-                    <div key={ev.id} className="hc-conflict-item">
-                      <span>{ev.start} {ev.title}</span>
-                      <button type="button" className="hc-btn" onClick={() => onPickPrimary(cluster, ev.id)}>改以此項為主</button>
-                    </div>
-                  ))}
-                </div>
-              )
-            })}
-            {gap && !showPending && recStatus(recState, gap.id) !== 'agreed' && (
-              <div className="hc-reccard">
-                <div className="hc-freebox">
-                  <b>空檔 {gap.hours}h ?</b>
-                </div>
-              </div>
-            )}
-            {showPending && (
-              <div className="hc-reccard">
-                <button type="button" className={'hc-freebox' + (selectedRecId === gap.id ? ' is-on' : '')} onClick={() => onOpenRec(gap.id)}>
-                  <b>{rec?.live ? 'AI 推薦' : recLabel || '✨ 推薦'}</b>
-                  <span>{rec.title}（{rec.bot}）</span>
-                </button>
-              </div>
-            )}
-            {agreedHere.map(row => (
-              <div key={row.gap.id} className="hc-reccard">
-                <button type="button" className={'hc-freebox is-agreed' + (selectedRecId === row.gap.id ? ' is-on' : '')} onClick={() => onOpenRec(row.gap.id)}>
-                  <b>已同意</b>
-                  <span>{row.rec?.title || row.detail?.title}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-        )
-      })}
-    </>
-  )
+        <section className="hc5-panel hc5-action"><div className="hc5-section-head"><h2><Sparkles size={18}/> 今日行動</h2></div>
+          {readyToday&&nodes.find(n=>n.gap)?<><button className="hc5-free-card" onClick={()=>openGap(nodes.find(n=>n.gap).gap)}><span>✦</span><div><b>Free</b><small>{nodes.find(n=>n.gap).gap.start} – {nodes.find(n=>n.gap).gap.end}</small></div><ChevronRight size={18}/></button><button className="hc5-text-button" onClick={blankEvening}>今晚留空</button></>:<p className="hc5-empty">{readyToday?'今天沒有可推薦的長空檔。':'行程尚未同步。'}</p>}
+          {brief[0]&&<button className="hc5-text-button" onClick={()=>setFeature({title:'今日小報',lines:brief})}>閱讀今日小報 ›</button>}
+        </section></aside>
+      </div>
+    </>}
+    {mode==='week'&&<div className="hc5-week-layout">
+      <section className="hc5-panel hc5-world-card"><div className="hc5-section-head"><h2>大世界解鎖</h2><small>{rangeLabel(weekStart)}</small></div><WorldAtlas places={knownPlaces} all={atlasAll} onSelect={p=>setDetail({title:p.city+'・'+p.country,rows:p.items})}/>
+        <div className="hc5-world-bottom"><button className={'hc5-btn'+(!atlasAll?' active':'')} onClick={()=>setAtlasAll(false)}>本週足跡</button><button className={'hc5-btn'+(atlasAll?' active':'')} onClick={()=>setAtlasAll(true)}>累積世界</button><small>{!logsReady?'紀錄尚未同步':(atlasAll?logs.filter(l=>l.date<=today):weeklyLogs).filter(l=>!geoOfRecord(l)).length+' 筆未標註城市'}</small></div>
+      </section>
+      <section className="hc5-panel hc5-experiences"><div className="hc5-section-head"><h2>個人體驗解鎖</h2><button className="hc5-text-button" onClick={()=>setDetail({title:'本週體驗圖鑑',rows:memories})}>圖鑑 ›</button></div>
+        <div className="hc5-experience-grid">{experienceGroups.map(g=><button className={'hc5-unlock'+(g.items.length?' unlocked':'')} key={g.id} onClick={()=>setDetail({title:g.name+'圖鑑',rows:g.items})}><span>{g.icon}</span><b>{g.name}</b><small>{g.items.length} 筆</small></button>)}</div>
+      </section>
+      <section className="hc5-panel hc5-growth"><div className="hc5-section-head"><h2>個人能力成長</h2></div><XpBar label="能力" icon="⚔" bar={rpg.xp.capability} missing={rpg.missing}/><XpBar label="體驗" icon="✧" bar={rpg.xp.experience} missing={rpg.missing}/><small>{rpg.missing?'成長資料尚未同步':rpg.xp.capability.rank_label}</small></section>
+      <section className="hc5-panel hc5-journal"><div className="hc5-section-head"><h2>生活紀錄</h2><button className="hc5-text-button" onClick={()=>setDetail({title:'本週生活紀錄',rows:weeklyLogs})}>{weeklyLogs.length} 筆 ›</button></div>
+        <div className="hc5-record-buttons">{[['text',Pencil,'個人感受'],['photo',Camera,'照片'],['voice',Mic,'語音']].map(([kind,Icon,label])=><button key={kind} onClick={()=>setRecord(kind)}><Icon size={22}/>{label}</button>)}</div>
+        <div className="hc5-week-days">{weekDays.map(d=><button key={d} disabled={d>today} onClick={()=>setDetail({title:formatMdWeek(d)+'的紀錄',rows:memories.filter(l=>l.date===d)})}><span>{formatMdWeek(d).match(/（(.)）/)?.[1]}</span><b>{memories.filter(l=>l.date===d).length?'✦':'○'}</b><small>{monthDay(d)}</small></button>)}</div>
+      </section>
+    </div>}
+    {mode==='calendar'&&<section className="hc5-panel hc5-calendar"><div className="hc5-section-head hc5-calendar-head"><h2><CalendarDays size={18}/> 行事曆</h2><div><button className="hc5-icon" aria-label="上週" onClick={()=>setCalStart(s=>addDays(s,-7))}><ChevronLeft size={19}/></button><b>{rangeLabel(calStart)}</b><button className="hc5-icon" aria-label="下週" onClick={()=>setCalStart(s=>addDays(s,7))}><ChevronRight size={19}/></button><button className="hc5-btn" onClick={()=>setCalStart(weekStart)}>本週</button></div></div>
+      {!calReady&&<p className="hc5-empty">行程同步中或無法取得完整資料；未確認空檔不會標為 Free。</p>}
+      <div className="hc5-cal-legend"><span data-d="personal">個人</span><span data-d="family">家庭</span><span data-d="work">本業</span><span data-d="side">副業</span><span>Free 空檔</span></div>
+      <WeekTimeGrid days={calendarDays} rowsOnDate={calRows} today={today} onPickDay={setPickedDay} ready={calReady}/>
+    </section>}
+    {questOpen&&<Modal title="今日任務書" wide onClose={()=>setQuestOpen(false)}><div className="hc5-quest-summary"><ScrollText size={26}/><div><b>{doneToday.length} 項今日完成</b><small>{openTasks.length} 項待完成{wishOffline?'・本機資料':''}</small></div></div><div className="hc5-quest-tabs">{[['today','今日任務'],['all','許願／支線'],['done','已完成']].map(([key,label])=><button className={key===questFilter?'active':''} onClick={()=>setQuestFilter(key)} key={key}>{label}</button>)}</div>
+      {questFilter==='today'&&<div className="hc5-quest-events">{highlightEvents(todayEvents).map(e=><div key={e.id}><CalendarDays size={18}/><span>{e.start||'全天'}</span><b>{e.title}</b></div>)}</div>}
+      <div className="hc5-task-list">{(questFilter==='done'?wishes.filter(w=>w.completed||w.status==='done'):questFilter==='all'?openTasks:[...openTasks,...doneToday]).map(w=><article key={w.id}><label><input type="checkbox" checked={!!w.completed||w.status==='done'} disabled={!!questBusy} onChange={e=>toggleQuest(w,e.target.checked)}/><span><b>{w.title}</b><small>{w.remote?'已同步':'本機'} · {w.minutes||45} 分鐘</small></span></label><button className="hc5-text-button" disabled={!!questBusy} onClick={()=>removeTask(w)}>移除</button></article>)}</div>
+      {status&&<p role="status">{status}</p>}<form className="hc5-wish" onSubmit={e=>{e.preventDefault();persistWish()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="新增任務／許願" maxLength={80}/><button className="hc5-btn primary" disabled={wishBusy||!input.trim()}>新增</button></form>
+    </Modal>}
+    {record&&<Modal title="記下本週生活" onClose={()=>setRecord(null)}><RecordForm date={today} today={today} weekStart={weekStart} initialKind={record} onSave={savedMemory} onClose={()=>setRecord(null)}/></Modal>}
+    {detail&&<Modal title={detail.title} onClose={()=>setDetail(null)} wide>{detail.event?<div className="hc5-detail-event"><b>{detail.event.start} – {detail.event.end}</b><p>{detail.event.location||landmarkById(detail.event.landmark).name}</p></div>:<MemoryRows rows={detail.rows||[]}/>}</Modal>}
+    {pickedDay&&<Modal title={formatMdWeek(pickedDay)+'・時間明細'} onClose={()=>setPickedDay(null)} wide><div className="hc5-day-rows">{[...selectedDayRows.map(e=>({time:e.start||'',event:e})),...selectedGaps.map(g=>({time:g.start,gap:g}))].sort((a,b)=>a.time.localeCompare(b.time)).map(r=>r.event?<div key={r.event.id}><time>{r.event.allDay?'全天':r.event.start+'–'+r.event.end}</time><b>{r.event.title}</b></div>:<div className="free" key={r.gap.id}><time>{r.gap.start}–{r.gap.end}</time><b>Free · {r.gap.minutes} 分鐘</b>{canRecommend(r.gap)&&<button className="hc5-btn" onClick={()=>openGap(r.gap)}>安排</button>}</div>)}</div>{!calReady&&<p>資料尚未同步。</p>}</Modal>}
+    {gap&&<Modal title={gap.start+'–'+gap.end+'・Free'} onClose={()=>setGap(null)}><div className="hc5-recommend-list">{[...openTasks,...recs.filter(r=>!r.date||r.date===gap.date)].filter(r=>r.minutes<=gap.minutes).slice(0,8).map((r,i)=><button key={r.id||i} onClick={()=>chooseRec(r)}><span>{landmarkById(r.landmark).short}</span><b>{r.title}</b><small>{r.minutes} 分鐘</small><ChevronRight size={18}/></button>)}{![...openTasks,...recs.filter(r=>!r.date||r.date===gap.date)].some(r=>r.minutes<=gap.minutes)&&<p className="hc5-empty">沒有符合時段的許願或推薦，可保留空檔。</p>}</div></Modal>}
+    <ApproveDialog draft={approve} busy={approveBusy} error={approveError} success={approveSuccess} onConfirm={confirmApprove} onCancel={()=>{setApprove(null);setApproveSuccess(null)}}/>
+    {feature&&<FeatureCard {...feature} onClose={()=>setFeature(null)}/>}
+    {status&&!questOpen&&<div className="hc5-status" role="status">{status}<button onClick={()=>setStatus('')} aria-label="關閉訊息">×</button></div>}
+    {xpToast&&<div className="hc-xptoast" role="status">{xpToast}</div>}
+    {mobile&&<nav className="hc5-bottom" aria-label="HY City 底部導覽">{CITY_TABS.map((tab,i)=>{const Icon=[Sun,Compass,CalendarDays][i];return <button key={tab.id} className={tab.id===mode?'active':''} onClick={()=>changeMode(tab.id)}><Icon size={20}/>{tab.label}</button>})}<button onClick={()=>setMore(true)}><BookOpen size={20}/>更多</button></nav>}
+    {more&&<Modal title="更多" onClose={()=>setMore(false)}><div className="hc5-more">{MORE_LINKS.map(l=><Link key={l.to} to={l.to}>{l.label} ›</Link>)}</div></Modal>}
+  </div>
 }

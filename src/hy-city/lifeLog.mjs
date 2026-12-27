@@ -19,6 +19,7 @@ export function normalizeLifeLogItem(raw) {
     apiBot: raw.bot || '',
     domain: raw.domain || 'personal',
     location,
+    geo: raw.geo || null,
     landmark: landmarkOfLocation(location),
     title: String(raw.title || '').trim(),
     note: String(raw.note || '').trim(),

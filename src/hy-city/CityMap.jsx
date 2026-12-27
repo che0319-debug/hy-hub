@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { landmarkById } from './landmarks.mjs'
 import { MAP_RESIDENTS, personById } from './cast.mjs'
 import PixelPortrait from './PixelPortrait'
+import IslandPortrait from './IslandPortrait'
 import { spotsOf, standOfSpot } from './scenes.mjs'
 import {
   dailyMapLabel, resolveDailyMap, resolveWeeklyMap, weeklyMapLabel,
@@ -43,6 +44,7 @@ export default function CityMap({
   mapKind = 'day', mapDate = '', weekStart = '', locationCapsule = '',
   residentIds = null, mobileMap = false,
   npcs = null, worldState = null, easterEggs = [], onPickEgg,
+  gameStyle = false, onPickHero,
 }) {
   const raining = !!weather?.raining || worldState?.weather === 'light_rain'
   const breezy = worldState?.weather === 'breezy'
@@ -137,13 +139,13 @@ export default function CityMap({
     if (!mobileMap || !Array.isArray(residentIds)) return MAP_RESIDENTS.filter(id => id !== 'hy')
     return MAP_RESIDENTS.filter(id => id !== 'hy' && residentIds.includes(id))
   })()
-  const residentSize = mobileMap ? 30 : 36
-  const heroSize = mobileMap ? 21 : (compact ? 30 : 34)
+  const residentSize = gameStyle ? (mobileMap ? 36 : 50) : (mobileMap ? 30 : 36)
+  const heroSize = gameStyle ? (mobileMap ? 46 : 64) : (mobileMap ? 21 : (compact ? 30 : 34))
   const gymStand = standOfSpot('gym')
 
   return (
     <div
-      className={'hc-map' + (compact ? ' is-mini' : '') + (raining ? ' is-rain' : '') + (breezy ? ' is-breeze' : '') + (fireworks ? ' is-fireworks' : '')}
+      className={'hc-map' + (gameStyle ? ' hc5-map' : '') + (compact ? ' is-mini' : '') + (raining ? ' is-rain' : '') + (breezy ? ' is-breeze' : '') + (fireworks ? ' is-fireworks' : '')}
       role="application"
       aria-label="HY City 等角地圖"
     >
@@ -157,7 +159,7 @@ export default function CityMap({
         <span className="hc-scenecap-btn">{statusLabel}</span>
       </div>
       {locationCapsule ? <span className="hc-m-loc is-on-map">{locationCapsule}</span> : null}
-      {worldState?.status_line && mapKind === 'day' && (
+      {!gameStyle && worldState?.status_line && mapKind === 'day' && (
         <p className="hc-worldline">{worldState.status_line}</p>
       )}
 
@@ -248,8 +250,8 @@ export default function CityMap({
             aria-label={`${npc.name}，${npc.bubble}`}
             title={`${npc.name} · ${npc.bubble}`}
           >
-            <span className="hc-bubble is-tiny">{npc.bubble}</span>
-            <PixelPortrait id={npc.bot_id} name={npc.name} size={residentSize} showExpr expression={npc.mood} />
+            {!gameStyle && <span className="hc-bubble is-tiny">{npc.bubble}</span>}
+            {gameStyle ? <IslandPortrait id={npc.bot_id} name={npc.name} size={residentSize}/> : <PixelPortrait id={npc.bot_id} name={npc.name} size={residentSize} showExpr expression={npc.mood} />}
           </button>
         )
       })}
@@ -279,11 +281,11 @@ export default function CityMap({
             type="button"
             className={'hc-hero' + ((walking || hero?.moving || replay?.playing) && !reduceMotion ? ' is-walking' : '')}
             style={{ left: `${Math.min(92, Math.max(8, x))}%`, top: `${Math.min(88, Math.max(12, y))}%` }}
-            onClick={() => onPickLandmark?.(heroSpot)}
+            onClick={() => gameStyle && onPickHero ? onPickHero() : onPickLandmark?.(heroSpot)}
           >
-            <span className="hc-bubble is-tiny">{stayNote || heroBubble(hero)}</span>
-            <PixelPortrait id="hy" name="HY" size={heroSize} umbrella={raining} selected showExpr={!mobileMap} expression={expression} />
-            {!mobileMap && <i className="hc-moodtag">{MOOD_BADGE[expression] || '放鬆'}</i>}
+            <span className="hc-bubble is-tiny">{gameStyle ? "HY" : stayNote || heroBubble(hero)}</span>
+            {gameStyle ? <IslandPortrait id="hy" name="HY" size={heroSize} moving={!!hero.moving} selected/> : <PixelPortrait id="hy" name="HY" size={heroSize} umbrella={raining} selected showExpr={!mobileMap} expression={expression} />}
+            {!gameStyle && !mobileMap && <i className="hc-moodtag">{MOOD_BADGE[expression] || '放鬆'}</i>}
           </button>
         )
       })()}
