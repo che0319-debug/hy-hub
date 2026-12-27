@@ -132,7 +132,18 @@ export function canBook(events,draft,nowDate,nowTime) {
 // 本日時間軸是固定尺度；不要套用行事曆 08:00–23:00 的範圍。
 export const TODAY_RAIL_START = 7 * 60
 export const TODAY_RAIL_END = 23 * 60
-export const TODAY_RAIL_TICKS = Array.from({length:9},(_,i)=>minToHm(TODAY_RAIL_START+i*120))
+export const TODAY_RAIL_VIEW_MINUTES = 4 * 60
+export const TODAY_RAIL_TICKS = Array.from({length:17},(_,i)=>minToHm(TODAY_RAIL_START+i*60))
+export const TODAY_RAIL_INSET = 12
+export function timelineRailWidth(viewportWidth) {
+  return Math.max(1,viewportWidth)*(TODAY_RAIL_END-TODAY_RAIL_START)/TODAY_RAIL_VIEW_MINUTES
+}
+// 預設讓現在落在畫面前四分之一，保留未來約三小時；只在初次開啟定位。
+export function timelineInitialScroll(minute,viewportWidth) {
+  const w=Math.max(1,viewportWidth),railWidth=timelineRailWidth(w)
+  const desired=TODAY_RAIL_INSET+timelinePercent(minute)/100*railWidth-w/4
+  return Math.min(railWidth+TODAY_RAIL_INSET*2-w,Math.max(0,desired))
+}
 const clampRail = minute => Math.max(TODAY_RAIL_START,Math.min(TODAY_RAIL_END,minute))
 export function timelinePercent(minute) {
   return (clampRail(minute)-TODAY_RAIL_START)/(TODAY_RAIL_END-TODAY_RAIL_START)*100
@@ -159,11 +170,11 @@ export function timelineNodes(events,date,hm,ready=true) {
 }
 
 // 精準定位圓點不變；碰到相鄰行程時只把文字分層，不能刪除任務。
-export function layoutTimelineLabels(nodes,width) {
+export function layoutTimelineLabels(nodes,width,viewportWidth=width) {
   const w=Math.max(1,width)
-  const labelWidth=Math.min(w,w<440?82:124)
   const laneEnds=[]
   const placed=nodes.map(node=>{
+    const labelWidth=Math.min(w,node.kind==='free'?56:node.kind==='now'?72:viewportWidth<440?88:124)
     const x=timelinePercent(node.minute)/100*w
     const left=Math.max(0,Math.min(w-labelWidth,x-labelWidth/2))
     let lane=laneEnds.findIndex(end=>end+5<=left)
