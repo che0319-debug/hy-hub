@@ -155,7 +155,7 @@ test('週時間格把 08:00–23:00 事件定位成短標題色塊', () => {
   assert.equal(blocks[1].domain, 'family')
 })
 
-test('遊戲週頁保留能力成長、世界圖鑑與純七天行事曆', () => {
+test('遊戲週頁保留探索推薦、世界圖鑑與純七天行事曆', () => {
   const page = readFileSync(new URL('../src/pages/HyCity.jsx', import.meta.url), 'utf8')
   const map = readFileSync(new URL('../src/hy-city/CityMap.jsx', import.meta.url), 'utf8')
   const home = readFileSync(new URL('../src/pages/Home.jsx', import.meta.url), 'utf8')
@@ -163,7 +163,7 @@ test('遊戲週頁保留能力成長、世界圖鑑與純七天行事曆', () =>
   assert.ok(!map.includes('顯示全部 Bot'))
   assert.match(page, /WorldAtlas/)
   assert.match(page, /WeekTimeGrid/)
-  assert.match(page, /個人能力成長/)
+  assert.match(page, /探索推薦/)
   assert.match(page, /WeekBattery/)
   assert.match(home, /WeekBattery/)
   assert.match(api, /fetchQuotaStatusApi/)
