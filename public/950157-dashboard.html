@@ -482,8 +482,10 @@ function getHeaders(extra){
 function postHeaders(){
   return getHeaders({ 'Content-Type':'application/json' });
 }
+var refreshAccessPromise = null;
 function refreshAccessToken(){
-  return fetch(API + '/api/auth/refresh', { method:'POST', credentials:'include', cache:'no-store' })
+  if (refreshAccessPromise) return refreshAccessPromise;
+  refreshAccessPromise = fetch(API + '/api/auth/refresh', { method:'POST', credentials:'include', cache:'no-store' })
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok:r.ok, data:d }; }); })
     .then(function(res){
       if (res.ok && res.data && res.data.accessToken){
@@ -492,7 +494,12 @@ function refreshAccessToken(){
       }
       return false;
     })
-    .catch(function(){ return false; });
+    .catch(function(){ return false; })
+    .then(function(ok){
+      refreshAccessPromise = null;
+      return ok;
+    });
+  return refreshAccessPromise;
 }
 function isAuthStatus(status){ return status === 401 || status === 403; }
 function httpError(status){ var e = new Error('HTTP ' + status); e.status = status; return e; }
