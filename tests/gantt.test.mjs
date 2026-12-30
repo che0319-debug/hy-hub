@@ -54,6 +54,9 @@ test('gantt reads dashboard login helpers and keeps legacy header fallbacks',()=
  assert.match(js,/refreshAccessToken/);
  assert.doesNotMatch(js,/headers:window\.GET_HEADERS/);
  assert.doesNotMatch(js,/headers:window\.HEADERS/);
+ const ui=readFileSync(new URL('../public/koffice-950157.mjs',import.meta.url),'utf8');
+ assert.match(ui,/function kofficeTabActive\(/);
+ assert.match(ui,/if\(!kofficeTabActive\(\)\|\|no3dReason\)return/);
 });
 
 test('schedule has five metadata columns and no status editor',()=>{
