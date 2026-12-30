@@ -2,6 +2,23 @@ import {day,iso,types,ownerColor,projectColor,ordered,descendants,visible,bounds
 const root=document.querySelector('#gantt');
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api=window.API+'/api/950157-gantt';
+const dashGetHeaders=()=>{if(typeof window.getHeaders==='function')return window.getHeaders();return window.GET_HEADERS||{};};
+const dashPostHeaders=()=>{if(typeof window.postHeaders==='function')return window.postHeaders();if(window.HEADERS)return window.HEADERS;return Object.assign({},dashGetHeaders(),{'Content-Type':'application/json'});};
+const authStatus=status=>status===401||status===403;
+async function waitForDashboardAuth(){
+  if(typeof window.getAccessToken==='function'&&window.getAccessToken())return;
+  if(typeof window.refreshAccessToken==='function')await window.refreshAccessToken();
+}
+async function ganttRequest(init={},retried=false){
+  if(!retried)await waitForDashboardAuth();
+  const headers=init.method==='PATCH'?dashPostHeaders():dashGetHeaders();
+  const res=await fetch(api,{...init,headers,cache:'no-store'});
+  if(authStatus(res.status)&&!retried&&typeof window.refreshAccessToken==='function'){
+    const ok=await window.refreshAccessToken();
+    if(ok)return ganttRequest(init,true);
+  }
+  return res;
+}
 const taipeiToday=()=>{const forced=window.GANTT_TODAY;return typeof forced==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(forced)?forced:new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Taipei'});};
 const saveDelay=()=>typeof window.GANTT_SAVE_MS==='number'?window.GANTT_SAVE_MS:600;
 let doc=null,savedDoc=null,dirty=false,busy=false,selected=null,collapsed=new Set(),mode='month',anchor=taipeiToday(),loaded=false,editing=null,view={mode:'month',unit:9,days:93,start:day(anchor)};
@@ -132,7 +149,7 @@ async function load(){
   if(busy||dirty&&!confirm('重新讀取會放棄尚未儲存的變更。確定繼續？'))return;
   busy=true;loaded=false;controls();say('正在讀取甘特圖…');
   try{
-    const res=await fetch(api,{headers:window.GET_HEADERS,cache:'no-store'});
+    const res=await ganttRequest({});
     if(!res.ok)throw Error(res.status===401?'登入已逾時，請重新登入後重試。':'讀取失敗，請重試；原有資料不會被空白覆寫。');
     const data=await res.json();
     if(typeof data.revision!=='string'||!Array.isArray(data.items))throw Error('資料格式錯誤，請重試。');
@@ -149,7 +166,7 @@ async function save(){
   if(!ops.length){dirty=false;localBefore=null;controls();return;}
   busy=true;controls();say('正在儲存甘特圖…');
   try{
-    const res=await fetch(api,{method:'PATCH',headers:window.HEADERS,body:JSON.stringify({revision:doc.revision,ops}),cache:'no-store'});
+    const res=await ganttRequest({method:'PATCH',body:JSON.stringify({revision:doc.revision,ops})});
     if(!res.ok){
       if(res.status===409)throw Error('其他裝置已修改。你的變更仍在畫面，請先「匯出變更」，再重新讀取並核對。');
       if(res.status===401)throw Error('登入已逾時。變更仍在畫面，請先匯出，再重新登入。');
@@ -172,7 +189,7 @@ async function undo(){
   clearTimeout(saveTimer);
   busy=true;controls();say('正在復原上一步…');
   try{
-    const res=await fetch(api,{method:'PATCH',headers:window.HEADERS,body:JSON.stringify({revision:doc.revision,ops:[{op:'undo'}]}),cache:'no-store'});
+    const res=await ganttRequest({method:'PATCH',body:JSON.stringify({revision:doc.revision,ops:[{op:'undo'}]})});
     if(!res.ok){
       if(res.status===409)throw Error('其他裝置已修改。請先重新讀取再試復原。');
       throw Error('復原失敗，請重試。');

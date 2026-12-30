@@ -38,6 +38,26 @@ test('existing tabs remain and gantt never calls progress storage',()=>{
  assert.match(js,/method:'PATCH'/);
  assert.doesNotMatch(js,/name="started"|name="delayed"/);
 });
+test('gantt reads dashboard login helpers and keeps legacy header fallbacks',()=>{
+ const js=readFileSync(new URL('../public/gantt-950157.mjs',import.meta.url),'utf8');
+ const html=readFileSync(new URL('../public/950157-dashboard.html',import.meta.url),'utf8');
+ assert.match(html,/function getHeaders\(/);
+ assert.match(html,/function postHeaders\(/);
+ assert.match(html,/if \(refreshAccessPromise\) return refreshAccessPromise/);
+ assert.match(js,/typeof window\.getHeaders==='function'/);
+ assert.match(js,/typeof window\.postHeaders==='function'/);
+ assert.match(js,/window\.GET_HEADERS/);
+ assert.match(js,/window\.HEADERS/);
+ assert.match(js,/Content-Type':'application\/json'/);
+ assert.match(js,/waitForDashboardAuth/);
+ assert.match(js,/ganttRequest\(init,true\)/);
+ assert.match(js,/refreshAccessToken/);
+ assert.doesNotMatch(js,/headers:window\.GET_HEADERS/);
+ assert.doesNotMatch(js,/headers:window\.HEADERS/);
+ const ui=readFileSync(new URL('../public/koffice-950157.mjs',import.meta.url),'utf8');
+ assert.match(ui,/function kofficeTabActive\(/);
+ assert.match(ui,/if\(!kofficeTabActive\(\)\|\|no3dReason\)return/);
+});
 
 test('schedule has five metadata columns and no status editor',()=>{
  const js=readFileSync(new URL('../public/gantt-950157.mjs',import.meta.url),'utf8');
